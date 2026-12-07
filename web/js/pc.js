@@ -243,6 +243,7 @@ function startDeck() {
         }
         const c = D.normalize(m.data);
         if (!c) return;
+        if (D.migrate(c)) { save(c); return; }
         st.config = c;
         if (!profile()) { st.profileId = c.defaultProfileId; st.stack = []; }
         if (!page()) { st.pageId = D.mainPages(profile())[0].id; st.stack = []; }

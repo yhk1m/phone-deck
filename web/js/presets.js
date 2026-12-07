@@ -37,7 +37,7 @@ const SETS = [
       hk("필터", "Ctrl+Shift+L", "funnel"),
       macro("틀 고정", "snowflake", [K("Alt"), W(250), K("W"), W(150), K("F"), W(150), K("F")]),
       hk("셀 서식", "Ctrl+1", "paintbrush"),
-      hk("합계", "Alt+=", "sigma"),
+      { label: "합계", icon: "sigma", action: { type: "excel", op: "sum" } },
       macro("값만 붙여넣기", "clipboard-paste", [K("Ctrl+Alt+V"), W(400), K("V"), W(100), K("Enter")]),
       hk("표 만들기", "Ctrl+T", "table"),
       hk("행 선택", "Shift+Space", "rows-3"), hk("열 선택", "Ctrl+Space", "columns-3"), hk("오늘 날짜", "Ctrl+;", "calendar"),

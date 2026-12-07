@@ -86,6 +86,11 @@ public sealed class TimerAction : DeckAction
     public int Seconds { get; set; }
 }
 
+public sealed class ExcelAction : DeckAction
+{
+    public string Op { get; set; } = "";
+}
+
 public sealed class UnknownAction : DeckAction
 {
     public string? Type { get; set; }
@@ -109,6 +114,7 @@ public sealed class DeckActionConverter : JsonConverter<DeckAction>
             "appVolume" => typeof(AppVolumeAction),
             "folder" => typeof(FolderAction),
             "timer" => typeof(TimerAction),
+            "excel" => typeof(ExcelAction),
             _ => typeof(UnknownAction),
         };
         return (DeckAction?)el.Deserialize(target, options);

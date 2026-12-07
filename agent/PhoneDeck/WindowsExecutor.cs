@@ -48,6 +48,8 @@ sealed class WindowsExecutor(Settings settings, Action saveSettings, Func<string
                 return AppVolume.Change(av.App, Math.Clamp(av.Delta, -100, 100)) ? null : "app_not_found";
             case OpenAction o:
                 return await OpenAsync(button, o);
+            case ExcelAction ex:
+                return await Task.Run(() => ExcelCalc.Run(ex.Op));
             case FolderAction or TimerAction:
                 return null; // 폰에서 처리
             default:
@@ -56,7 +58,7 @@ sealed class WindowsExecutor(Settings settings, Action saveSettings, Func<string
     }
 
     public Task<System.Text.Json.Nodes.JsonObject> BrowseAsync(string kind, string arg) =>
-        Task.Run(() => kind == "icon" ? FileBrowse.Icon(arg) : FileBrowse.List(arg));
+        Task.Run(() => kind switch { "icon" => FileBrowse.Icon(arg), "search" => FileBrowse.Search(arg), _ => FileBrowse.List(arg) });
 
     static async Task<string?> PrepareKeysAsync(string? focus)
     {

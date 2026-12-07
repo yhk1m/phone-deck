@@ -296,3 +296,5 @@ button.list-row:active { background: var(--ctl-weak); }
 .grid.anim-prev { animation: deck-in-prev 240ms var(--ease-out, cubic-bezier(0.2, 0, 0, 1)); }
 .grid.anim-fade { animation: deck-in-fade 200ms var(--ease-out, cubic-bezier(0.2, 0, 0, 1)); }
 @media (prefers-reduced-motion: reduce) { .grid.anim-next, .grid.anim-prev, .grid.anim-fade { animation: none; } }
+
+#br-q { width: 100%; margin-bottom: var(--sp-3); }

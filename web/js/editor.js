@@ -10,9 +10,14 @@ const PLACES = [["@desktop", "바탕 화면"], ["@start", "시작 메뉴"], ["@d
 
 export const TYPE_NAMES = {
   hotkey: "단축키", macro: "여러 키 차례로", open: "열기", media: "미디어",
-  appVolume: "프로그램 음량", folder: "폴더", timer: "타이머",
+  appVolume: "프로그램 음량", excel: "엑셀 계산", folder: "폴더", timer: "타이머",
 };
-const TYPE_ICONS = { hotkey: "keyboard", macro: "command", open: "app-window", media: "play", appVolume: "volume-2", folder: "folder", timer: "timer" };
+const TYPE_ICONS = { hotkey: "keyboard", macro: "command", open: "app-window", media: "play", appVolume: "volume-2", excel: "sigma", folder: "folder", timer: "timer" };
+const EXCEL_NAMES = { sum: "합계", average: "평균" };
+const TYPE_HINTS = {
+  hotkey: "Ctrl+C 같은 키 조합", macro: "키와 글자를 차례로", open: "프로그램, 파일, 폴더, 웹사이트", media: "재생, 다음 곡, 음량",
+  appVolume: "프로그램마다 따로 음량", excel: "고른 칸의 합계, 평균", folder: "버튼을 더 담는 폴더", timer: "폰에서 도는 타이머",
+};
 export const typeIcon = (t) => TYPE_ICONS[t];
 const MEDIA_NAMES = { volUp: "음량 높이기", volDown: "음량 낮추기", mute: "음소거", playPause: "재생과 정지", next: "다음 곡", prev: "이전 곡" };
 const OPEN_NAMES = { program: "프로그램", folder: "폴더", file: "파일", url: "웹사이트" };
@@ -33,6 +38,7 @@ export function blankAction(type) {
     case "open": return { type, kind: "program", target: { default: "" } };
     case "media": return { type, op: "playPause" };
     case "appVolume": return { type, app: "", delta: -10 };
+    case "excel": return { type, op: "sum" };
     case "folder": return { type, pageId: "" };
     case "timer": return { type, seconds: 300 };
   }
@@ -62,8 +68,17 @@ export function openEditor(o) {
   let listening = null; // 키를 듣고 있는 칸
   let browsing = null; // PC에서 고르기 화면 { arg, res, loading, error }
   let iconBusy = false;
+  let choosing = isNew && !o.initial; // 새 버튼: 할 일 종류부터 고른다
+  let browseQ = ""; // 찾기 칸
+  let qTimer = null;
 
   const browseView = () => {
+    const hadFocus = document.activeElement?.id === "br-q";
+    browseViewHtml();
+    if (hadFocus) { const q = d.querySelector("#br-q"); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+  };
+
+  const browseViewHtml = () => {
     const r = browsing.res;
     const items = r?.items ?? [];
     const folderPick = b.action.kind === "folder" && r && !r.error && !r.dir?.startsWith("@");
@@ -81,6 +96,7 @@ export function openEditor(o) {
         <button class="icon-btn" data-browse-close aria-label="고르기 닫기">${icon("x")}</button>
       </div>
       <div class="sheet-body">
+        <input id="br-q" type="search" value="${esc(browseQ)}" placeholder="프로그램 이름으로 찾기" aria-label="프로그램 이름으로 찾기" autocomplete="off" spellcheck="false" enterkeyhint="search">
         <div class="chips scroll-x" role="group" aria-label="자주 쓰는 곳">${PLACES.map(([k, v]) =>
           `<button type="button" class="dt-chip" data-place="${k}" aria-pressed="${browsing.arg === k}">${v}</button>`).join("")}</div>
         ${body}
@@ -91,17 +107,22 @@ export function openEditor(o) {
       </div>`;
   };
 
-  const loadDir = async (arg) => {
-    browsing = { arg, res: browsing?.res ?? null, loading: true };
+  /** 폴더 열기(arg) 또는 이름으로 찾기(query) */
+  const loadDir = async (arg, query) => {
+    const key = query ? "@search:" + query : arg;
+    const back = query ? browsing?.back ?? (browsing?.arg?.startsWith("@search:") ? "@desktop" : browsing?.arg) ?? "@desktop" : null;
+    if (!query) browseQ = "";
+    browsing = { arg: key, back, res: browsing?.res ?? null, loading: true };
     browseView();
+    let res = null, error = null;
     try {
-      const res = await o.browse("list", arg);
-      if (!browsing || browsing.arg !== arg) return;
-      browsing = { arg, res, loading: false, error: res.error ? (res.error === "pc_offline" ? "PC가 꺼져 있어요" : "이 폴더를 열 수 없어요") : null };
+      res = await o.browse(query ? "search" : "list", query || arg);
+      if (res.error) error = res.error === "pc_offline" ? "PC가 꺼져 있어요" : "이 폴더를 열 수 없어요";
     } catch (e) {
-      if (!browsing) return;
-      browsing = { arg, res: null, loading: false, error: e.message === "offline" ? "PC와 연결되면 고를 수 있어요" : "PC가 답하지 않아요. 잠시 뒤 다시 해 주세요" };
+      error = e.message === "offline" ? "PC와 연결되면 고를 수 있어요" : "PC가 답하지 않아요. 잠시 뒤 다시 해 주세요";
     }
+    if (!browsing || browsing.arg !== key) return;
+    browsing = { arg: key, back, res: error ? null : res, loading: false, error };
     browseView();
   };
 
@@ -130,7 +151,19 @@ export function openEditor(o) {
     if (it.k !== "folder") useProgramIcon(it.p, true);
   };
 
+  const chooseView = () => {
+    d.innerHTML = `
+      <div class="sheet-head">
+        <h2 id="ed-title">어떤 버튼을 만들까요</h2>
+        <button class="icon-btn" data-close aria-label="닫기">${icon("x")}</button>
+      </div>
+      <div class="sheet-body"><ul class="list type-list">${Object.entries(TYPE_NAMES).map(([k, v]) => `<li>
+        <button type="button" class="list-row" data-choose="${k}">${icon(TYPE_ICONS[k], 24)}
+        <span class="txt"><span class="t1">${v}</span><span class="t2">${TYPE_HINTS[k]}</span></span>${icon("chevron-right", 20)}</button></li>`).join("")}</ul></div>`;
+  };
+
   const render = () => {
+    if (choosing) return chooseView();
     if (browsing) return browseView();
     const a = b.action;
     const textIcon = b.icon?.startsWith("text:") ? b.icon.slice(5) : "";
@@ -207,6 +240,10 @@ export function openEditor(o) {
           <input id="ed-app" value="${esc(a.app)}" placeholder="예: chrome.exe" autocomplete="off" spellcheck="false"></div>
           <div class="field"><span class="lbl">바꿀 양</span><div class="dt-seg" role="radiogroup">${[[-10, "10 낮추기"], [10, "10 높이기"], [0, "음소거"]].map(([v, t]) =>
             `<label><input type="radio" name="ed-delta" value="${v}"${a.delta === v ? " checked" : ""}><span>${t}</span></label>`).join("")}</div></div>`;
+      case "excel":
+        return `<div class="field"><span class="lbl">계산</span><div class="dt-seg" role="radiogroup">${Object.entries(EXCEL_NAMES).map(([k, v]) =>
+            `<label><input type="radio" name="ed-xop" value="${k}"${a.op === k ? " checked" : ""}><span>${v}</span></label>`).join("")}</div>
+          <p class="hint">엑셀에서 더할 칸을 끌어 고르고 누르면, 끈 방향 끝의 빈칸에 수식을 넣어요. 세로로 골랐으면 바로 아래, 그 칸이 차 있으면 옆 칸이에요. 가로로 골랐으면 바로 옆, 차 있으면 아래 칸이에요.</p></div>`;
       case "folder":
         return `<div class="field"><p class="hint">${wasFolder ? "누르면 폴더 안 페이지로 가요." : "저장하면 빈 폴더 페이지가 생겨요. 누르면 그 페이지로 가요."}</p>${wasFolder && o.onOpenFolder ? `<button type="button" class="dt-btn dt-btn--brand-weak" data-open-folder>폴더 안 버튼 고치기</button>` : ""}</div>`;
       case "timer": {
@@ -273,6 +310,7 @@ export function openEditor(o) {
         if (!a.target.default) delete a.target.default;
         break;
       case "media": a.op = q("#ed-op").value; break;
+      case "excel": a.op = d.querySelector('input[name="ed-xop"]:checked')?.value ?? a.op; break;
       case "appVolume":
         a.app = q("#ed-app").value.trim();
         a.delta = +(d.querySelector('input[name="ed-delta"]:checked')?.value ?? a.delta);
@@ -298,9 +336,17 @@ export function openEditor(o) {
     const t = e.target.closest("button");
     if (!t) return;
     if (t.hasAttribute("data-close")) { e.preventDefault(); return d.close(); }
+    if (t.dataset.choose) {
+      choosing = false;
+      b.action = blankAction(t.dataset.choose);
+      b.icon = typeIcon(t.dataset.choose);
+      render();
+      if (t.dataset.choose === "open" && o.browse) return loadDir("@desktop"); // 열기는 바로 PC에서 고르기
+      return d.querySelector("#ed-label")?.focus();
+    }
     if (t.hasAttribute("data-browse")) { read(); return loadDir(PLACES.find(([k]) => k === "@desktop")[0]); }
     if (t.hasAttribute("data-browse-close")) { browsing = null; return rerender(); }
-    if (t.dataset.place) return loadDir(t.dataset.place);
+    if (t.dataset.place) { browseQ = ""; return loadDir(t.dataset.place); }
     if (t.hasAttribute("data-up")) return loadDir(browsing.res.parent);
     if (t.dataset.pick) return pick(browsing.res.items[+t.dataset.pick]);
     if (t.hasAttribute("data-pick-here")) return pick({ k: "folder", p: browsing.res.dir, n: browsing.res.title });
@@ -353,6 +399,17 @@ export function openEditor(o) {
     }
   };
 
+  d.oninput = (e) => {
+    if (e.target.id !== "br-q") return;
+    browseQ = e.target.value;
+    clearTimeout(qTimer);
+    qTimer = setTimeout(() => {
+      const q = browseQ.trim();
+      if (q) loadDir(null, q);
+      else loadDir(browsing?.back ?? "@desktop");
+    }, 350);
+  };
+
   d.onchange = async (e) => {
     const t = e.target;
     if (t.id === "ed-photo" && t.files?.[0]) {
@@ -398,5 +455,5 @@ export function openEditor(o) {
   d.onclose = () => { listening = null; browsing = null; o.onClose?.(); };
   render();
   d.showModal();
-  if (isNew) d.querySelector("#ed-label").focus();
+  if (isNew && !choosing) d.querySelector("#ed-label")?.focus();
 }

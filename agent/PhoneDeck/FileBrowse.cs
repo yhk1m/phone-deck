@@ -83,6 +83,47 @@ static class FileBrowse
         };
     }
 
+    /// 시작 메뉴(설치된 프로그램)와 바탕 화면에서 이름으로 찾기
+    public static JsonObject Search(string query)
+    {
+        var q = query.Trim();
+        var found = new List<(string Name, string Path, string Kind, int Rank)>();
+        if (q.Length > 0)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            // 시작 메뉴는 폴더 안까지, 바탕 화면은 맨 위만 (바탕 화면 폴더 속 작업 파일은 빼고)
+            var roots = Places["@start"].Dirs().Select(d => (d, deep: true))
+                .Concat(Places["@desktop"].Dirs().Select(d => (d, deep: false)))
+                .Where(x => Directory.Exists(x.d));
+            foreach (var (root, deep) in roots)
+            {
+                var opts = new EnumerationOptions { RecurseSubdirectories = deep, IgnoreInaccessible = true, MaxRecursionDepth = 4, AttributesToSkip = FileAttributes.Hidden | FileAttributes.System };
+                IEnumerable<string> files;
+                try { files = Directory.EnumerateFiles(root, "*", opts); } catch (Exception) { continue; }
+                foreach (var f in files)
+                {
+                    var ext = Path.GetExtension(f);
+                    var name = ProgramExt.Contains(ext) && !ext.Equals(".exe", StringComparison.OrdinalIgnoreCase) ? Path.GetFileNameWithoutExtension(f) : Path.GetFileName(f);
+                    var at = name.IndexOf(q, StringComparison.OrdinalIgnoreCase);
+                    if (at < 0 || !seen.Add(name)) continue;
+                    var prog = ProgramExt.Contains(ext);
+                    found.Add((name, f, prog ? "program" : "file", (at == 0 ? 0 : 1) + (prog ? 0 : 2)));
+                    if (found.Count >= 400) break;
+                }
+            }
+        }
+        var cmp = StringComparer.Create(CultureInfo.GetCultureInfo("ko-KR"), true);
+        var top = found.OrderBy(x => x.Rank).ThenBy(x => x.Name.Length).ThenBy(x => x.Name, cmp).Take(60).ToList();
+        var arr = new JsonArray();
+        foreach (var it in top)
+        {
+            var o = new JsonObject { ["n"] = it.Name, ["p"] = it.Path, ["k"] = it.Kind };
+            if (IconPng(it.Path, ListIcon) is { } ic) o["ic"] = ic;
+            arr.Add(o);
+        }
+        return new JsonObject { ["dir"] = "@search", ["title"] = $"\"{q}\" 찾기", ["parent"] = null, ["items"] = arr, ["more"] = found.Count > 60 };
+    }
+
     public static JsonObject Icon(string path)
     {
         if (!File.Exists(path) && !Directory.Exists(path)) return new JsonObject { ["error"] = "not_found" };

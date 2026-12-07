@@ -181,7 +181,7 @@ public sealed class Engine
         var kind = Str(m["kind"]) ?? "";
         var arg = Str(m["arg"]) ?? "";
         var ts = Num(m["ts"]);
-        if (Str(m["pcId"]) != settings.PcId || (kind != "list" && kind != "icon") || arg.Length > 1000) return null;
+        if (Str(m["pcId"]) != settings.PcId || (kind is not ("list" or "icon" or "search")) || arg.Length > 1000) return null;
         if (!Signer.Equal(Signer.Browse(settings.PcSecret, settings.PcId, ts, kind, arg), Str(m["sig"]) ?? "")) return null;
         if (Math.Abs(now() - ts) > 60_000) return null;
         JsonObject r;

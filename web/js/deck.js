@@ -3,7 +3,8 @@
 import { isValidCombo } from "./keys.js";
 
 export const CELLS = 15;
-export const ACTION_TYPES = ["hotkey", "macro", "open", "media", "appVolume", "folder", "timer"];
+export const ACTION_TYPES = ["hotkey", "macro", "open", "media", "appVolume", "excel", "folder", "timer"];
+export const EXCEL_OPS = ["sum", "average"];
 export const MEDIA_OPS = ["volUp", "volDown", "mute", "playPause", "next", "prev"];
 export const OPEN_KINDS = ["program", "folder", "file", "url"];
 
@@ -38,6 +39,18 @@ export function normalize(data) {
   if (!c.profiles.length) return null;
   if (!c.profiles.some((p) => p.id === c.defaultProfileId)) c.defaultProfileId = c.profiles[0].id;
   return c;
+}
+
+/**
+ * 예전 설정을 지금 방식으로 바꾼다. 바꾼 게 있으면 true (부른 쪽이 저장).
+ * - 엑셀 합계 단축키(Alt+=)는 단축키가 막힌 엑셀이 있어서 PC가 직접 수식을 넣는 엑셀 계산으로
+ */
+export function migrate(c) {
+  let changed = false;
+  for (const p of c.profiles) for (const pg of p.pages) for (const b of pg.buttons) {
+    if (b?.action?.type === "hotkey" && b.action.keys === "Alt+=") { b.action = { type: "excel", op: "sum" }; changed = true; }
+  }
+  return changed;
 }
 
 export const getProfile = (c, id) => c.profiles.find((p) => p.id === id) ?? null;
@@ -173,6 +186,8 @@ export function checkButton(b) {
     case "appVolume":
       if (!a.app?.trim()) return "음량을 바꿀 프로그램 이름을 적어 주세요";
       return Number.isInteger(a.delta) && a.delta >= -100 && a.delta <= 100 ? null : "음량 변화는 -100에서 100 사이로 정해 주세요";
+    case "excel":
+      return EXCEL_OPS.includes(a.op) ? null : "엑셀 계산을 골라 주세요";
     case "folder":
       return a.pageId ? null : "폴더 페이지가 없어요";
     case "timer":

@@ -318,6 +318,7 @@ function onMessage(m) {
       }
       const c = D.normalize(m.data);
       if (!c) return;
+      if (D.migrate(c)) return saveConfig(c);
       st.config = c;
       store.cacheConfig(m.version, m.data);
       if (!D.getProfile(c, st.profileId)) { st.profileId = null; autoProfile(true); }
