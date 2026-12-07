@@ -74,14 +74,15 @@ button { font: inherit; color: inherit; }
 .notice.warn .ic { color: var(--warning); }
 .notice .grow { flex: 1; min-width: 0; }
 
-.deck { flex: 1; min-height: 0; display: flex; padding: 0 var(--page-x); touch-action: pan-y; overflow-x: clip; }
+.deck { flex: 1; min-height: 0; display: flex; padding: 0 var(--page-x); touch-action: pan-y; overflow-x: clip; container-type: size; }
 .grid {
   flex: 1; min-width: 0; min-height: 0;
   display: grid; gap: var(--sp-2);
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-rows: repeat(5, minmax(0, 1fr));
 }
-@media (orientation: landscape) and (max-height: 560px) {
+/* 판 모양은 화면이 아니라 버튼 판 칸의 모양으로 정한다: 폴드 안쪽 화면처럼 거의 정사각형이거나 가로가 길면 5 x 3 */
+@container (min-aspect-ratio: 1/1) {
   .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); }
 }
 
@@ -303,3 +304,37 @@ button.list-row:active { background: var(--ctl-weak); }
 #profiles .dt-chip .ic { width: 0.875rem; height: 0.875rem; margin-left: 4px; }
 #profiles .add-chip .ic { margin: 0 4px 0 0; }
 #profiles .dt-chip { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+
+/* ===== 폴더블 ===== */
+/* 아주 좁은 바깥 화면(갤럭시 폴드 덮개 화면 등): 머리 막대 단추는 아이콘만 */
+@media (max-width: 359px) {
+  .bar #edit span, .bar #settings span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .grid { gap: var(--sp-1); }
+  .cell .label { font-size: var(--fs-caption); }
+}
+/* 폴드 안쪽 화면처럼 넓은 휴대폰: 바텀시트가 화면 끝까지 늘어나지 않게 */
+@media (min-width: 600px) and (max-width: 743px) {
+  dialog.sheet { max-width: 36rem; margin-inline: auto; }
+}
+/* 두 화면에 걸쳐 띄운 경우(접힌 선이 보이는 기기): 한쪽에 정보, 다른 쪽에 버튼 판, 접힌 선에는 아무것도 두지 않는다 */
+@media (horizontal-viewport-segments: 2) {
+  .app {
+    display: grid;
+    grid-template-columns: env(viewport-segment-width 0 0) calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0)) env(viewport-segment-width 1 0);
+    grid-template-rows: auto auto 1fr auto auto;
+  }
+  .app > .bar, .app > #notice, .app > .dots, .app > .profiles { grid-column: 1; }
+  .app > .bar { grid-row: 1; } .app > #notice { grid-row: 2; } .app > .dots { grid-row: 4; } .app > .profiles { grid-row: 5; }
+  .app > .deck { grid-column: 3; grid-row: 1 / -1; padding-block: var(--sp-4); }
+}
+@media (vertical-viewport-segments: 2) {
+  /* 위 화면: 머리 막대, 알림, 페이지 점, 프로필 / 아래 평평한 화면: 버튼 판. 앞 다섯 줄 합이 위 화면 높이가 된다 */
+  .app {
+    display: grid; grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto calc(env(viewport-segment-top 0 1) - env(viewport-segment-bottom 0 0)) env(viewport-segment-height 0 1);
+  }
+  .app > .bar { grid-row: 1; } .app > #notice { grid-row: 2; } .app > .dots { grid-row: 4; } .app > .profiles { grid-row: 5; }
+  .app > .deck { grid-row: 7; padding-block: var(--sp-3); }
+}
+
+.side-seg { margin-bottom: var(--sp-1); }

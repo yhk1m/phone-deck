@@ -222,6 +222,7 @@ function startDeck() {
   view = new DeckView($("#grid"), {
     press: onPress,
     edit: openEdit,
+    hold: onHold,
     swap: (i, j) => saveConfig(D.swapButtons(st.config, st.profileId, st.pageId, i, j)),
     swipe: (dir) => {
       const pages = D.mainPages(profile());
@@ -428,7 +429,7 @@ function render() {
   if (!page()) st.pageId = D.mainPages(profile())[0].id;
 
   const labels = {};
-  for (const [id, t] of st.timers) labels[id] = fmt(Math.max(0, Math.ceil((t.end - Date.now()) / 1000)));
+  for (const [id, t] of st.timers) labels[id] = timerLabel(t);
   view.render({ page: page(), editing: st.editing, off: !(live && pc?.online), labels, index: D.mainPages(profile()).findIndex((p) => p.id === st.pageId) });
 
   const pages = D.mainPages(profile());
@@ -454,6 +455,14 @@ function render() {
 
 // ---------- 누르기 ----------
 
+/** 길게 누르기. 처리했으면 true (아니면 보통 누르기로) */
+function onHold(b) {
+  if (b.action?.type === "timer") { resetTimer(b); return true; }
+  if (!b.hold) return false;
+  sendPress(b, b.id + "#hold");
+  return true;
+}
+
 function onPress(b) {
   const a = b.action;
   if (a?.type === "folder") {
@@ -463,6 +472,11 @@ function onPress(b) {
     return render();
   }
   if (a?.type === "timer") return toggleTimer(b);
+  sendPress(b, b.id);
+}
+
+/** PC에 누르기 보내기. buttonId가 "버튼id#hold"면 길게 누르기 할 일 */
+function sendPress(b, buttonId) {
   const pc = pcOf(st.pcId);
   if (st.conn !== "open") return view.flash(b.id, false, "offline");
   if (!pc || !pc.online) return view.flash(b.id, false, "pc_offline");
@@ -470,8 +484,8 @@ function onPress(b) {
   if (!secret) return view.flash(b.id, false, "no_secret");
   const seq = store.nextSeq(pc.pcId);
   const ts = Date.now();
-  const sig = signPress(secret, { pcId: pc.pcId, seq, ts, buttonId: b.id });
-  if (!conn.send({ t: "press", pcId: pc.pcId, seq, ts, buttonId: b.id, sig })) return view.flash(b.id, false, "offline");
+  const sig = signPress(secret, { pcId: pc.pcId, seq, ts, buttonId });
+  if (!conn.send({ t: "press", pcId: pc.pcId, seq, ts, buttonId, sig })) return view.flash(b.id, false, "offline");
   const key = `${pc.pcId}:${seq}`;
   const timer = setTimeout(() => {
     st.pending.delete(key);
@@ -481,14 +495,11 @@ function onPress(b) {
   st.pending.set(key, { buttonId: b.id, timer });
 }
 
-function toggleTimer(b) {
-  const old = st.timers.get(b.id);
-  if (old) {
-    clearInterval(old.iv);
-    st.timers.delete(b.id);
-    return render();
-  }
-  const t = { end: Date.now() + b.action.seconds * 1000 };
+// 타이머: 누르면 시작, 다시 누르면 일시정지, 또 누르면 이어서. 길게 누르면 완전 정지(처음 시간으로).
+const timerLeft = (t) => Math.max(0, Math.ceil((t.paused ? t.left : t.end - Date.now()) / 1000));
+const timerLabel = (t) => (t.paused ? "멈춤 " : "") + fmt(timerLeft(t));
+
+function runTimer(b, t) {
   t.iv = setInterval(() => {
     const left = Math.ceil((t.end - Date.now()) / 1000);
     if (left > 0) return view.setLabel(b.id, fmt(left));
@@ -498,8 +509,35 @@ function toggleTimer(b) {
     toast(`${b.label} 타이머가 끝났어요`);
     render();
   }, 250);
-  st.timers.set(b.id, t);
+}
+
+function toggleTimer(b) {
+  const t = st.timers.get(b.id);
+  if (!t) {
+    const nt = { end: Date.now() + b.action.seconds * 1000, paused: false };
+    st.timers.set(b.id, nt);
+    runTimer(b, nt);
+    if (!store.ui.timerHint) { store.setUi({ timerHint: true }); toast("다시 누르면 멈추고, 길게 누르면 처음으로 돌아가요"); }
+  } else if (!t.paused) {
+    clearInterval(t.iv);
+    t.left = t.end - Date.now();
+    t.paused = true;
+  } else {
+    t.end = Date.now() + t.left;
+    t.paused = false;
+    runTimer(b, t);
+  }
+  view.setLabel(b.id, timerLabel(st.timers.get(b.id)));
+}
+
+function resetTimer(b) {
+  const t = st.timers.get(b.id);
+  if (!t) return;
+  clearInterval(t.iv);
+  st.timers.delete(b.id);
+  toast(`${b.label} 타이머를 멈췄어요`);
   render();
+  return true;
 }
 
 // ---------- 편집 ----------

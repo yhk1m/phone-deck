@@ -181,7 +181,7 @@ public sealed class Engine
         var kind = Str(m["kind"]) ?? "";
         var arg = Str(m["arg"]) ?? "";
         var ts = Num(m["ts"]);
-        if (Str(m["pcId"]) != settings.PcId || (kind is not ("list" or "icon" or "search")) || arg.Length > 1000) return null;
+        if (Str(m["pcId"]) != settings.PcId || (kind is not ("list" or "icon" or "search" or "favicon")) || arg.Length > 1000) return null;
         if (!Signer.Equal(Signer.Browse(settings.PcSecret, settings.PcId, ts, kind, arg), Str(m["sig"]) ?? "")) return null;
         if (Math.Abs(now() - ts) > 60_000) return null;
         JsonObject r;
@@ -209,13 +209,13 @@ public sealed class Engine
         var bad = guard.Check(settings.PcSecret, p);
         if (bad != null) return Result(false, bad);
 
-        var button = parsed == null ? null : ConfigQuery.FindButton(parsed, p.ButtonId);
-        if (button?.Action == null) return Result(false, "unknown_button");
+        var (button, action) = parsed == null ? (null, null) : ConfigQuery.FindPress(parsed, p.ButtonId);
+        if (button == null || action == null) return Result(false, "unknown_button");
 
         await gate.WaitAsync();
         try
         {
-            var reason = await exec.ExecuteAsync(button, button.Action);
+            var reason = await exec.ExecuteAsync(button, action);
             return Result(reason == null, reason);
         }
         catch (Exception) { return Result(false, "failed"); }

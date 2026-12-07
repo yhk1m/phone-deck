@@ -1,10 +1,10 @@
 // © 2026 김용현
 // 버튼 편집 시트. 폰에서는 아래에서 올라오고, 넓은 화면에서는 가운데 대화상자.
 import { icon, PICKABLE } from "./icons.js";
-import { checkButton, uid, MEDIA_OPS } from "./deck.js";
+import { checkButton, uid, MEDIA_OPS, HOLD_TYPES } from "./deck.js";
 import { MODIFIERS, MAIN_KEYS, parseCombo, joinCombo, keyFromEvent, comboLabel } from "./keys.js";
 import { esc } from "./view.js";
-import { isImgIcon, photoToIcon } from "./browse.js";
+import { isImgIcon, svgToIcon, photoToIcon } from "./browse.js";
 
 const PLACES = [["@desktop", "바탕 화면"], ["@start", "시작 메뉴"], ["@docs", "문서"], ["@downloads", "다운로드"], ["@drives", "내 PC"]];
 
@@ -41,6 +41,7 @@ export function blankAction(type) {
     case "excel": return { type, op: "sum" };
     case "folder": return { type, pageId: "" };
     case "timer": return { type, seconds: 300 };
+    case "none": return { type };
   }
   return { type: "hotkey", keys: "" };
 }
@@ -65,6 +66,22 @@ export function openEditor(o) {
   const isNew = !o.button;
   const b = structuredClone(o.button ?? o.initial ?? { id: uid("b"), label: "", icon: "keyboard", action: blankAction("hotkey") });
   const wasFolder = o.button?.action?.type === "folder";
+  // 누를 때 / 길게 누를 때: 보고 있는 쪽 할 일이 b.action, 다른 쪽은 other 에 둔다
+  let side = "press";
+  let other = b.hold ?? blankAction("none");
+  delete b.hold;
+  const switchSide = (to) => {
+    if (to === side) return;
+    read();
+    [b.action, other] = [other, b.action];
+    side = to;
+    rerender();
+  };
+  /** 저장 직전: 두 쪽을 제자리로 */
+  const settle = () => {
+    if (side === "hold") { [b.action, other] = [other, b.action]; side = "press"; }
+    if (other.type === "none" || b.action.type === "timer") delete b.hold; else b.hold = other;
+  };
   let listening = null; // 키를 듣고 있는 칸
   let browsing = null; // PC에서 고르기 화면 { arg, res, loading, error }
   let iconBusy = false;
@@ -127,15 +144,25 @@ export function openEditor(o) {
   };
 
   /** 고른 파일의 큰 아이콘을 받아 버튼 아이콘으로 */
-  const useProgramIcon = async (path, quiet) => {
+  /** 고른 파일의 큰 아이콘(kind icon) 또는 웹사이트 아이콘(kind favicon)을 버튼 아이콘으로 */
+  const useProgramIcon = async (path, quiet, kind = "icon") => {
     if (!o.browse || !path) return;
     iconBusy = true;
+    if (!quiet) rerender();
     try {
-      const r = await o.browse("icon", path);
-      if (r.icon && isImgIcon("img:" + r.icon)) b.icon = "img:" + r.icon;
+      const r = await o.browse(kind, path);
+      const svg = r.svg ? await svgToIcon(r.svg) : null;
+      if (svg && isImgIcon(svg)) b.icon = svg;
+      else if (r.icon && isImgIcon("img:" + r.icon)) b.icon = "img:" + r.icon;
       else if (!quiet) throw new Error();
     } catch {
-      if (!quiet) { const el = d.querySelector("#ed-msg"); if (el) { el.textContent = "이 파일의 아이콘을 가져오지 못했어요"; el.hidden = false; } }
+      if (!quiet) {
+        iconBusy = false;
+        if (!browsing) rerender();
+        const el = d.querySelector("#ed-msg");
+        if (el) { el.textContent = kind === "favicon" ? "이 웹사이트의 아이콘을 가져오지 못했어요" : "이 파일의 아이콘을 가져오지 못했어요"; el.hidden = false; }
+        return;
+      }
     } finally { iconBusy = false; }
     if (!browsing) rerender();
   };
@@ -177,9 +204,14 @@ export function openEditor(o) {
           <label for="ed-label">이름</label>
           <input id="ed-label" maxlength="20" value="${esc(b.label)}" placeholder="예: 다음 슬라이드" autocomplete="off">
         </div>
+        ${side === "press" && a.type === "timer" ? "" : `<div class="dt-seg side-seg" role="radiogroup" aria-label="언제">
+          <label><input type="radio" name="ed-side" value="press"${side === "press" ? " checked" : ""}><span>누를 때</span></label>
+          <label><input type="radio" name="ed-side" value="hold"${side === "hold" ? " checked" : ""}><span>길게 누를 때${side === "press" && other.type !== "none" ? " (있음)" : ""}</span></label>
+        </div>`}
         <div class="field">
-          <label for="ed-type">할 일</label>
-          <select id="ed-type">${Object.entries(TYPE_NAMES).map(([k, v]) => `<option value="${k}"${a.type === k ? " selected" : ""}>${v}</option>`).join("")}</select>
+          <label for="ed-type">${side === "hold" ? "길게 누를 때 할 일" : "할 일"}</label>
+          <select id="ed-type">${(side === "hold" ? [["none", "없음 (그냥 누르기와 같아요)"], ...HOLD_TYPES.map((k) => [k, TYPE_NAMES[k]])] : Object.entries(TYPE_NAMES))
+            .map(([k, v]) => `<option value="${k}"${a.type === k ? " selected" : ""}>${v}</option>`).join("")}</select>
         </div>
         <div id="ed-action">${actionFields(a)}</div>
         <div class="field">
@@ -189,7 +221,8 @@ export function openEditor(o) {
           <input id="ed-text" maxlength="3" value="${esc(textIcon)}" placeholder="아이콘 대신 글자 (3자까지)" autocomplete="off">
           <div class="row icon-more">
             ${isImgIcon(b.icon) ? `<img class="icon-preview" src="${esc(b.icon.slice(4))}" alt="지금 아이콘 그림">` : ""}
-            ${a.type === "open" && a.kind !== "url" && a.target?.default && o.browse ? `<button type="button" class="dt-btn dt-btn--weak dt-btn--m" data-prog-icon${iconBusy ? " disabled" : ""}>${icon("app-window", 18)}프로그램 아이콘</button>` : ""}
+            ${side === "press" && a.type === "open" && a.kind !== "url" && a.target?.default && o.browse ? `<button type="button" class="dt-btn dt-btn--weak dt-btn--m" data-prog-icon${iconBusy ? " disabled" : ""}>${icon("app-window", 18)}프로그램 아이콘</button>` : ""}
+            ${side === "press" && a.type === "open" && a.kind === "url" && /^https?:\/\/./i.test(a.target?.default ?? "") && o.browse ? `<button type="button" class="dt-btn dt-btn--weak dt-btn--m" data-site-icon${iconBusy ? " disabled" : ""}>${icon("globe", 18)}${iconBusy ? "가져오는 중" : "웹사이트 아이콘"}</button>` : ""}
             <label class="dt-btn dt-btn--weak dt-btn--m">${icon("image", 18)}사진으로<input type="file" accept="image/*" id="ed-photo" hidden></label>
           </div>
         </div>
@@ -251,7 +284,7 @@ export function openEditor(o) {
         return `<div class="field"><span class="lbl">시간</span><div class="row">
           <input id="ed-min" type="number" inputmode="numeric" min="0" max="1440" value="${m}" aria-label="분"><span>분</span>
           <input id="ed-sec" type="number" inputmode="numeric" min="0" max="59" value="${s}" aria-label="초"><span>초</span></div>
-          <p class="hint">폰 화면에서 줄어들어요. 다시 누르면 멈춰요.</p></div>`;
+          <p class="hint">폰 화면에서 줄어들어요. 다시 누르면 멈추고, 또 누르면 이어서 가요. 길게 누르면 처음으로 돌아가요.</p></div>`;
       }
     }
     return "";
@@ -351,12 +384,17 @@ export function openEditor(o) {
     if (t.dataset.pick) return pick(browsing.res.items[+t.dataset.pick]);
     if (t.hasAttribute("data-pick-here")) return pick({ k: "folder", p: browsing.res.dir, n: browsing.res.title });
     if (t.hasAttribute("data-prog-icon")) { read(); return useProgramIcon(b.action.target.default, false); }
+    if (t.hasAttribute("data-site-icon")) { read(); return useProgramIcon(b.action.target.default, false, "favicon"); }
     if (t.hasAttribute("data-save")) {
       read();
+      settle();
       if (b.action.type === "folder" && !wasFolder) b.action.pageId = "pending";
       const msg = checkButton(b);
-      const el = d.querySelector("#ed-msg");
-      if (msg) { el.textContent = msg; el.hidden = false; return; }
+      if (msg) {
+        rerender(); // settle 로 누를 때 쪽으로 돌아왔으니 화면도 맞춘다
+        const el = d.querySelector("#ed-msg");
+        el.textContent = msg; el.hidden = false; return;
+      }
       const makeFolder = b.action.type === "folder" && !wasFolder;
       d.close();
       return o.onSave(b, { makeFolder });
@@ -418,11 +456,17 @@ export function openEditor(o) {
       catch { const el = d.querySelector("#ed-msg"); el.textContent = "이 사진을 읽지 못했어요. 다른 사진을 골라 주세요"; el.hidden = false; return; }
       return rerender();
     }
+    if (t.name === "ed-side") return switchSide(t.value);
+    // 웹사이트 주소를 적으면 아이콘이 아직 기본이면 그 사이트 아이콘을 받아 온다
+    if (t.id === "ed-target" && side === "press" && b.action.kind === "url" && !isImgIcon(b.icon) && !b.icon?.startsWith("text:")) {
+      read();
+      if (/^https?:\/\/./i.test(b.action.target.default ?? "")) { useProgramIcon(b.action.target.default, true, "favicon"); return rerender(); }
+    }
     if (t.id === "ed-type") {
       read();
       const prevType = b.action.type;
       b.action = blankAction(t.value);
-      if (!b.icon || b.icon === typeIcon(prevType) || b.icon === "keyboard") b.icon = typeIcon(t.value);
+      if (side === "press" && (!b.icon || b.icon === typeIcon(prevType) || b.icon === "keyboard")) b.icon = typeIcon(t.value);
       return rerender();
     }
     if (t.name === "ed-kind") { read(); return rerender(); }

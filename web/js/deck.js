@@ -5,6 +5,8 @@ import { isValidCombo } from "./keys.js";
 export const CELLS = 15;
 export const ACTION_TYPES = ["hotkey", "macro", "open", "media", "appVolume", "excel", "folder", "timer"];
 export const EXCEL_OPS = ["sum", "average"];
+/** 길게 누를 때 붙일 수 있는 할 일 (폴더, 타이머는 폰 안에서만 도는 거라 뺀다) */
+export const HOLD_TYPES = ["hotkey", "macro", "open", "media", "appVolume", "excel"];
 export const MEDIA_OPS = ["volUp", "volDown", "mute", "playPause", "next", "prev"];
 export const OPEN_KINDS = ["program", "folder", "file", "url"];
 
@@ -161,7 +163,18 @@ export function checkButton(b) {
   if (!b.label?.trim()) return "버튼 이름을 적어 주세요";
   if (b.label.length > 20) return "버튼 이름은 20자까지 쓸 수 있어요";
   if (typeof b.icon === "string" && b.icon.length > 60000) return "아이콘 그림이 너무 커요. 다른 그림을 골라 주세요";
-  const a = b.action;
+  const err = checkAction(b.action);
+  if (err) return err;
+  if (b.hold != null) {
+    if (!HOLD_TYPES.includes(b.hold.type)) return "길게 누를 때 할 일을 다시 골라 주세요";
+    const e2 = checkAction(b.hold);
+    if (e2) return "길게 누를 때: " + e2;
+  }
+  return null;
+}
+
+/** 할 일 하나 검사. 괜찮으면 null */
+export function checkAction(a) {
   if (!a || !ACTION_TYPES.includes(a.type)) return "할 일을 골라 주세요";
   switch (a.type) {
     case "hotkey":

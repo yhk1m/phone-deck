@@ -58,7 +58,7 @@ sealed class WindowsExecutor(Settings settings, Action saveSettings, Func<string
     }
 
     public Task<System.Text.Json.Nodes.JsonObject> BrowseAsync(string kind, string arg) =>
-        Task.Run(() => kind switch { "icon" => FileBrowse.Icon(arg), "search" => FileBrowse.Search(arg), _ => FileBrowse.List(arg) });
+        Task.Run(() => kind switch { "icon" => FileBrowse.Icon(arg), "search" => FileBrowse.Search(arg), "favicon" => SiteIcon.Get(arg), _ => FileBrowse.List(arg) });
 
     static async Task<string?> PrepareKeysAsync(string? focus)
     {

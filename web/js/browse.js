@@ -32,6 +32,19 @@ const IMG_RE = /^img:data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 export const isImgIcon = (s) => typeof s === "string" && s.length <= 60000 && IMG_RE.test(s);
 
 /** 사진 파일을 버튼 아이콘(96px 정사각형, 가운데 자르기) data URL로 */
+/** 웹사이트 SVG 아이콘(data URL)을 PNG 버튼 아이콘으로. 실패하면 null */
+export async function svgToIcon(dataUrl, size = 96) {
+  const img = new Image();
+  img.src = dataUrl;
+  try { await img.decode(); } catch { return null; }
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const w = img.naturalWidth || size, h = img.naturalHeight || size;
+  const k = Math.min(size / w, size / h);
+  c.getContext("2d").drawImage(img, (size - w * k) / 2, (size - h * k) / 2, w * k, h * k);
+  try { return "img:" + c.toDataURL("image/png"); } catch { return null; }
+}
+
 export async function photoToIcon(file, size = 96) {
   const bmp = await createImageBitmap(file);
   const c = document.createElement("canvas");

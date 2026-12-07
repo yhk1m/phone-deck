@@ -144,8 +144,11 @@ export class DeckView {
 
   activate(i, long) {
     const b = this.page?.buttons[i];
-    if (this.editing || long) return this.h.edit?.(i);
-    if (b) this.h.press?.(b, i);
+    if (this.editing) return this.h.edit?.(i);
+    if (!b) return;
+    // 길게 누르기: 붙인 할 일이 있으면 그것, 없으면 그냥 누르기
+    if (long && this.h.hold?.(b, i)) return;
+    this.h.press?.(b, i);
   }
 
   mark(cell) {

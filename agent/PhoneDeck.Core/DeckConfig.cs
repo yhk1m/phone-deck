@@ -32,6 +32,8 @@ public sealed class Button
     public string? Icon { get; set; }
     public string? Color { get; set; }
     public DeckAction? Action { get; set; }
+    /// 길게 눌렀을 때 할 일 (없으면 길게 눌러도 아무 일 없음)
+    public DeckAction? Hold { get; set; }
 }
 
 /// "type" 값으로 종류를 고른다. 모르는 종류(예: 나중에 넣을 obs)는 UnknownAction
@@ -126,8 +128,22 @@ public sealed class DeckActionConverter : JsonConverter<DeckAction>
 
 public static class ConfigQuery
 {
+    public const string HoldSuffix = "#hold";
+
     public static Button? FindButton(DeckConfig c, string id) =>
         c.Profiles.SelectMany(p => p.Pages).SelectMany(pg => pg.Buttons).FirstOrDefault(b => b?.Id == id);
+
+    /// 누른 버튼과 할 일. "버튼id#hold"는 그 버튼의 길게 누르기 할 일
+    public static (Button? Button, DeckAction? Action) FindPress(DeckConfig c, string id)
+    {
+        if (id.EndsWith(HoldSuffix, StringComparison.Ordinal))
+        {
+            var hb = FindButton(c, id[..^HoldSuffix.Length]);
+            return (hb, hb?.Hold);
+        }
+        var b = FindButton(c, id);
+        return (b, b?.Action);
+    }
 
     public static string? OpenTarget(OpenAction a, string pcId)
     {

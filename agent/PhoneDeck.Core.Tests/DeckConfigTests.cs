@@ -16,13 +16,26 @@ public class DeckConfigTests
           { "id": "b3", "label": "OBS", "action": { "type": "obs", "op": "scene" } },
           { "id": "b4", "label": "인사", "action": { "type": "macro", "steps": [ { "k": "text", "text": "안녕" }, { "k": "wait", "ms": 100 }, { "k": "keys", "keys": "Enter" } ] } },
           { "id": "b5", "label": "음량", "action": { "type": "appVolume", "app": "chrome.exe", "delta": -10 } },
-          { "id": "b6", "label": "음소거", "action": { "type": "media", "op": "mute" } }
+          { "id": "b6", "label": "음소거", "action": { "type": "media", "op": "mute" }, "hold": { "type": "media", "op": "next" } }
         ] }]
       }]
     }
     """;
 
     static DeckConfig Load() => JsonSerializer.Deserialize<DeckConfig>(Sample, Json.Options)!;
+
+    [Fact]
+    public void Hold_suffix_finds_hold_action()
+    {
+        var c = Load();
+        var (b, a) = ConfigQuery.FindPress(c, "b6#hold");
+        Assert.Equal("b6", b!.Id);
+        Assert.Equal("next", Assert.IsType<MediaAction>(a).Op);
+        Assert.Equal("mute", Assert.IsType<MediaAction>(ConfigQuery.FindPress(c, "b6").Action).Op);
+        var (b1, none) = ConfigQuery.FindPress(c, "b1#hold");
+        Assert.NotNull(b1);
+        Assert.Null(none);
+    }
 
     [Fact]
     public void Parses_action_types_even_when_type_is_not_first()
