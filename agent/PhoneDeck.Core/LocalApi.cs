@@ -1,0 +1,76 @@
+using System.Text;
+using System.Text.Json.Nodes;
+
+namespace PhoneDeck.Core;
+
+/// PC 창(WebView2) 전용 API. 인증은 LocalServer가 한다.
+public sealed class LocalApi(Settings settings, Action saveSettings, PairingClient pairing,
+    Func<bool> relayConnected, Action relayChanged, Func<List<LocalAddress>>? addresses = null, Func<bool>? usbGateway = null)
+{
+    readonly Func<List<LocalAddress>> addresses = addresses ?? NetAddresses.List;
+    readonly Func<bool> usbGateway = usbGateway ?? NetAddresses.UsbHasGateway;
+
+    public string StateJson()
+    {
+        var addrs = addresses();
+        var p = pairing.Current;
+        var warnings = new JsonArray();
+        if (usbGateway()) warnings.Add("usb_internet");
+        if (addrs.Count == 0) warnings.Add("no_network");
+        return new JsonObject
+        {
+            ["pcId"] = settings.PcId,
+            ["pcName"] = settings.PcName,
+            ["port"] = settings.Port,
+            ["relay"] = new JsonObject
+            {
+                ["url"] = settings.RelayUrl, ["paired"] = settings.UserId != null, ["connected"] = relayConnected(),
+            },
+            ["pairing"] = p == null ? null : new JsonObject
+            {
+                ["state"] = p.State, ["code"] = p.Code, ["pairId"] = p.PairId, ["expiresAt"] = p.ExpiresAt,
+            },
+            ["relayQr"] = p == null ? null : $"{settings.WebUrl}/#pair={p.PairId}",
+            ["addresses"] = new JsonArray(addrs.Select(a => (JsonNode)new JsonObject
+            {
+                ["kind"] = a.Kind, ["ip"] = a.Ip, ["name"] = a.Name,
+                ["qr"] = $"http://{a.Ip}:{settings.Port}/#direct={settings.PcId}.{settings.PcSecret}",
+            }).ToArray()),
+            ["warnings"] = warnings,
+        }.ToJsonString();
+    }
+
+    public async Task<(int status, string json)> HandleAsync(string method, string path, byte[] body)
+    {
+        try
+        {
+            switch (method, path)
+            {
+                case ("GET", "/api/local/state"):
+                    return (200, StateJson());
+                case ("POST", "/api/local/pair/start"):
+                    await pairing.StartAsync();
+                    return (200, StateJson());
+                case ("POST", "/api/local/rename"):
+                {
+                    var name = (string?)JsonNode.Parse(Encoding.UTF8.GetString(body))?["name"];
+                    name = name?.Trim();
+                    if (string.IsNullOrEmpty(name) || name.Length > 60) return (400, """{"error":"bad_request"}""");
+                    settings.PcName = name;
+                    saveSettings();
+                    return (200, StateJson());
+                }
+                case ("POST", "/api/local/relay/forget"):
+                    settings.UserId = null;
+                    settings.PcToken = null;
+                    saveSettings();
+                    relayChanged();
+                    return (200, StateJson());
+                default:
+                    return (404, """{"error":"not_found"}""");
+            }
+        }
+        catch (HttpRequestException) { return (502, """{"error":"relay_unreachable"}"""); }
+        catch (System.Text.Json.JsonException) { return (400, """{"error":"bad_request"}"""); }
+    }
+}
