@@ -80,7 +80,7 @@ const text = readFileSync(plan, "utf8");
 const sections = text.split(/\n### Task /);
 const sec = sections.find((s) => s.startsWith(taskNo + ":"));
 if (!sec) throw new Error("task not found: " + taskNo);
-const re = /```[a-z]*\n([\s\S]*?)```/g;
+const re = /`{3}[a-z]*\n([\s\S]*?)`{3}/g;
 let m, n = 0;
 while ((m = re.exec(sec))) {
   const lines = m[1].split("\n");
