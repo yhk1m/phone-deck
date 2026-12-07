@@ -1,0 +1,29 @@
+// © 2026 김용현
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHmac, createHash } from "node:crypto";
+import { sha256, hmacSha256, b64urlEncode, b64urlDecode, utf8 } from "./hmac.js";
+
+test("sha256 matches node", () => {
+  for (const s of ["", "abc", "가나다 한글", "x".repeat(1000)]) {
+    const want = createHash("sha256").update(s, "utf8").digest("hex");
+    const got = Buffer.from(sha256(utf8(s))).toString("hex");
+    assert.equal(got, want);
+  }
+});
+
+test("hmacSha256 matches node", () => {
+  const keys = [Buffer.alloc(0), Buffer.from("key"), Buffer.alloc(100, 7)];
+  for (const k of keys) {
+    const want = createHmac("sha256", k).update("메시지 message", "utf8").digest("hex");
+    const got = Buffer.from(hmacSha256(new Uint8Array(k), utf8("메시지 message"))).toString("hex");
+    assert.equal(got, want);
+  }
+});
+
+test("base64url round trip", () => {
+  const b = new Uint8Array([0, 1, 250, 251, 252, 253, 254, 255]);
+  const s = b64urlEncode(b);
+  assert.equal(s, Buffer.from(b).toString("base64url"));
+  assert.deepEqual(b64urlDecode(s), b);
+});
