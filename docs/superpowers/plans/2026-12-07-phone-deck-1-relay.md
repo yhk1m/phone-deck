@@ -6,7 +6,9 @@
 
 **Architecture:** `protocol/`에 빌드 없이 쓰는 ESM JS(순수 JS HMAC-SHA256 서명)와 시험 벡터를 둔다. 같은 벡터를 계획 2의 C# exe도 검사한다. `relay/`는 Cloudflare Worker 하나와 Durable Object 두 종류(Pairing 하나, 사용자마다 UserRoom 하나)로 이뤄진다. UserRoom은 WebSocket hibernation으로 연결을 받고 SQLite에 PC 목록과 설정을 저장한다.
 
-**Tech Stack:** Node 24, TypeScript, Cloudflare Workers + Durable Objects(SQLite), wrangler, vitest + @cloudflare/vitest-pool-workers, node:test
+**Tech Stack:** Node 24, TypeScript, Cloudflare Workers + Durable Objects(SQLite), wrangler, vitest 4 + @cloudflare/vitest-plugin(cloudflareTest 플러그인, 옛 vitest-pool-workers는 이름이 바뀌어 지원 끝), node:test
+
+**실행 중 바뀐 점:** 테스트 설정은 `cloudflareTest({ wrangler: { configPath } })` 플러그인 방식, tsconfig types는 `@cloudflare/vitest-plugin/types`, 테스트 env 타입은 `relay/test/env.d.ts`, 연결 도우미 실패 판정은 `ok` 필드. OBS는 1차 범위에서 뺌.
 
 **전체 순서:** 계획 1(이 문서) → 계획 2: PC exe(C#, 명령 실행, 직접 연결 서버, 중계 연결) → 계획 3: 폰 웹앱(당토 디자인). 계획 2, 3은 계획 1이 끝난 뒤 이 문서의 `protocol/PROTOCOL.md`를 기준으로 쓴다.
 
@@ -116,7 +118,7 @@ test("base64url round trip", () => {
 
 - [ ] **Step 2: 실패 확인**
 
-Run: `node --test protocol/`
+Run: `node --test protocol/*.test.js`
 Expected: FAIL, `Cannot find module ... hmac.js`
 
 - [ ] **Step 3: 구현**
@@ -220,7 +222,7 @@ export function b64urlDecode(str) {
 
 - [ ] **Step 4: 통과 확인**
 
-Run: `node --test protocol/`
+Run: `node --test protocol/*.test.js`
 Expected: 3 tests pass
 
 - [ ] **Step 5: Commit**
@@ -284,7 +286,7 @@ test("signConfig vectors", () => {
 
 - [ ] **Step 3: 실패 확인**
 
-Run: `node --test protocol/`
+Run: `node --test protocol/*.test.js`
 Expected: FAIL, `Cannot find module ... sign.js`
 
 - [ ] **Step 4: 구현** `protocol/sign.js`
@@ -319,7 +321,7 @@ export function newSecret() {
 
 - [ ] **Step 5: 통과 확인**
 
-Run: `node --test protocol/`
+Run: `node --test protocol/*.test.js`
 Expected: 6 tests pass
 
 - [ ] **Step 6: Commit**
