@@ -1,0 +1,679 @@
+// © 2026 김용현
+// 폰 화면. https 주소면 중계, http 주소(PC가 내려준 페이지)면 직접 연결.
+import { signPress, signHello, signConfig } from "../protocol/sign.js";
+import * as D from "./deck.js";
+import { defaultConfig } from "./presets.js";
+import { createStore } from "./store.js";
+import { Conn } from "./conn.js";
+import { icon } from "./icons.js";
+import { DeckView, esc, josa } from "./view.js";
+import { openEditor } from "./editor.js";
+
+const params = new URLSearchParams(location.search);
+const MODE = params.get("mode") || (location.protocol === "https:" ? "relay" : "direct");
+const RELAY = (params.get("relay") || "https://phone-deck-relay.phone-deck-relay.workers.dev").replace(/\/$/, "");
+const DIRECT_HOST = params.get("host") || location.host; // 개발 때만 host로 PC 주소를 준다
+const USB = /^172\.20\.10\./.test(location.hostname);
+const store = createStore();
+const $ = (s, el = document) => el.querySelector(s);
+
+const st = {
+  pcs: [], pcId: null, config: null,
+  profileId: null, pageId: null, stack: [],
+  editing: false, conn: "idle",
+  pending: new Map(), timers: new Map(), seededConfig: false,
+};
+let conn = null;
+let view = null;
+
+// ---------- 도움 ----------
+
+let toastTimer;
+function toast(text) {
+  const t = $("#toast");
+  t.textContent = text;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.hidden = true), 3000);
+}
+
+const pcOf = (id) => st.pcs.find((p) => p.pcId === id);
+const profile = () => st.config && D.getProfile(st.config, st.profileId);
+const page = () => D.getPage(profile(), st.pageId);
+const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+function sheet(html, { onClick, label = "sheet-title" } = {}) {
+  const d = document.createElement("dialog");
+  d.className = "sheet";
+  d.setAttribute("aria-labelledby", label);
+  d.innerHTML = html;
+  document.body.append(d);
+  d.addEventListener("click", (e) => {
+    if (e.target === d || e.target.closest("[data-close]")) return d.close();
+    onClick?.(e, d);
+  });
+  d.addEventListener("close", () => d.remove());
+  d.showModal();
+  return d;
+}
+const head = (title) => `<div class="sheet-head"><h2 id="sheet-title">${title}</h2><button class="icon-btn" data-close aria-label="닫기">${icon("x")}</button></div>`;
+
+// ---------- 시작 ----------
+
+async function boot() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.has("pair") || h.has("direct")) history.replaceState(null, "", location.pathname + location.search);
+  if (MODE === "direct" && h.has("direct")) {
+    const [pcId, secret] = h.get("direct").split(".");
+    if (pcId && secret) {
+      for (const id of Object.keys(store.pcs)) if (id !== pcId) store.removePc(id);
+      store.addPc(pcId, secret, store.pcs[pcId]?.name);
+      store.setLastPc(pcId);
+    }
+  }
+  if (MODE === "relay" && h.has("pair")) {
+    showWaiting("PC와 연결하는 중이에요");
+    const err = await claim({ pairId: h.get("pair") });
+    if (err) return showOnboarding(err);
+  }
+  if (store.config?.data) st.config = D.normalize(store.config.data);
+  if (hasCreds()) startDeck();
+  else showOnboarding();
+  if (MODE === "relay" && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+
+const hasCreds = () => (MODE === "relay" ? !!store.user : Object.keys(store.pcs).length > 0);
+
+/** 오류가 있으면 화면에 보일 문장 */
+async function claim(body) {
+  if (store.user) Object.assign(body, store.user);
+  let r, j;
+  try {
+    r = await fetch(RELAY + "/api/pair/claim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    j = await r.json();
+  } catch {
+    return "인터넷 연결을 확인하고 다시 해 주세요";
+  }
+  if (!r.ok) {
+    if (j.error === "throttled") return "잠시 뒤에 다시 해 주세요";
+    if (j.error === "bad_user") return "이 폰의 연결 정보가 맞지 않아요. 설정에서 연결을 지우고 다시 해 주세요";
+    return "번호가 맞지 않거나 5분이 지났어요. PC 창에서 새 번호를 받아 주세요";
+  }
+  const isNew = !!j.userKey;
+  if (isNew) store.setUser(j.userId, j.userKey);
+  store.addPc(j.pcId, j.pcSecret, j.pcName);
+  store.setLastPc(j.pcId);
+  st.pcId = j.pcId;
+  if (isNew) st.showRecovery = true;
+  else toast(`${josa(j.pcName, "을/를")} 연결했어요`);
+  return null;
+}
+
+// ---------- 빈 화면 ----------
+
+function showWaiting(text) {
+  $("#app").innerHTML = `<main class="empty-state" aria-busy="true"><p>${esc(text)}</p></main>`;
+}
+
+function showOnboarding(error) {
+  if (MODE === "direct") {
+    $("#app").innerHTML = `<main class="empty-state">
+      <h1>PC 창의 QR을 찍어 주세요</h1>
+      <ol class="steps">
+        <li>PC에서 PhoneDeck을 켜요</li>
+        <li>PC 창의 연결 방식에서 ${USB ? "유선" : "와이파이"} QR을 찾아요</li>
+        <li>폰 카메라로 QR을 찍어 열어요</li>
+      </ol></main>`;
+    return;
+  }
+  $("#app").innerHTML = `<main class="empty-state">
+    <h1>PC와 연결해요</h1>
+    <ol class="steps">
+      <li>PC에서 PhoneDeck을 켜요</li>
+      <li>PC 창의 연결 방식에서 폰과 연결하기를 눌러요</li>
+      <li>나온 QR을 폰 카메라로 찍거나, 6자리 번호를 아래에 넣어요</li>
+    </ol>
+    <form id="code-form" novalidate>
+      <div class="field">
+        <label for="code">연결 번호</label>
+        <input id="code" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="6자리 숫자">
+        <p class="field-msg" id="code-msg" role="alert"${error ? "" : " hidden"}>${esc(error ?? "")}</p>
+      </div>
+      <button class="dt-btn dt-btn--primary dt-btn--l dt-btn--block" type="submit">연결하기</button>
+    </form>
+    <button class="link-btn" id="recover">복구 코드로 되찾기</button>
+  </main>`;
+  $("#code-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const code = $("#code").value.replace(/\D/g, "");
+    const msg = $("#code-msg");
+    if (code.length !== 6) { msg.textContent = "6자리 숫자를 넣어 주세요"; msg.hidden = false; return; }
+    const btn = e.submitter ?? $("#code-form button");
+    btn.disabled = true;
+    const err = await claim({ code });
+    btn.disabled = false;
+    if (err) { msg.textContent = err; msg.hidden = false; return; }
+    startDeck();
+  };
+  $("#recover").onclick = recoverSheet;
+}
+
+function recoverSheet() {
+  const d = sheet(`${head("복구 코드로 되찾기")}
+    <form class="sheet-body" novalidate id="rec-form">
+      <p class="muted" style="margin:0 0 var(--sp-4)">예전 폰의 설정에서 본 복구 코드를 넣으면 버튼과 PC 목록을 되찾아요. PC마다 한 번씩 다시 연결해야 버튼이 동작해요.</p>
+      <div class="field"><label for="rec">복구 코드</label><input id="rec" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <p class="field-msg" id="rec-msg" role="alert" hidden></p></div>
+    </form>
+    <div class="sheet-foot"><button class="dt-btn dt-btn--weak dt-btn--l" data-close>닫기</button>
+    <button class="dt-btn dt-btn--primary dt-btn--l" form="rec-form" type="submit">되찾기</button></div>`);
+  $("#rec-form", d).onsubmit = (e) => {
+    e.preventDefault();
+    if (!store.applyRecovery($("#rec", d).value)) {
+      const m = $("#rec-msg", d);
+      m.textContent = "복구 코드가 맞지 않아요. 점(.)까지 모두 넣어 주세요";
+      m.hidden = false;
+      return;
+    }
+    d.close();
+    startDeck();
+  };
+}
+
+function showRecoveryCode(first) {
+  const code = store.recoveryCode();
+  const d = sheet(`${head(first ? "복구 코드를 적어 두세요" : "복구 코드")}
+    <div class="sheet-body">
+      <p class="muted" style="margin:0 0 var(--sp-4)">폰을 바꾸거나 사파리 기록을 지우면 이 코드로 버튼과 PC 목록을 되찾아요. 다른 사람에게 보여 주지 마세요.</p>
+      <div class="code-box mono" id="rc">${esc(code)}</div>
+    </div>
+    <div class="sheet-foot"><button class="dt-btn dt-btn--weak dt-btn--l" data-close>닫기</button>
+    <button class="dt-btn dt-btn--primary dt-btn--l" data-copy>복사하기</button></div>`, {
+    onClick: async (e, dd) => {
+      if (!e.target.closest("[data-copy]")) return;
+      try { await navigator.clipboard.writeText(code); toast("복사했어요"); dd.close(); }
+      catch { getSelection().selectAllChildren($("#rc", dd)); toast("글자를 길게 눌러 복사해 주세요"); }
+    },
+  });
+  return d;
+}
+
+// ---------- 덱 화면 ----------
+
+function startDeck() {
+  $("#app").innerHTML = `
+    <header class="bar">
+      <button class="icon-btn" id="back" aria-label="뒤로" hidden>${icon("arrow-left")}</button>
+      <div class="grow"><button class="pc-pick" id="pc-pick" aria-haspopup="dialog"><span class="dot" id="pc-dot"></span><span class="name" id="pc-name">연결하는 중</span>${icon("chevron-down", 20)}</button></div>
+      <button class="icon-btn" id="edit">${icon("pencil", 20)}<span>편집</span></button>
+      <button class="icon-btn" id="settings">${icon("settings", 20)}<span>설정</span></button>
+    </header>
+    <div id="notice"></div>
+    <main class="deck"><div class="grid" id="grid" role="group" aria-label="버튼"></div></main>
+    <div class="dots" id="dots"></div>
+    <nav class="profiles scroll-x" id="profiles" aria-label="프로필"></nav>`;
+  view = new DeckView($("#grid"), {
+    press: onPress,
+    edit: openEdit,
+    swap: (i, j) => saveConfig(D.swapButtons(st.config, st.profileId, st.pageId, i, j)),
+    swipe: (dir) => {
+      const pages = D.mainPages(profile());
+      const k = pages.findIndex((p) => p.id === st.pageId);
+      if (k < 0 || st.stack.length) return;
+      const next = pages[k + dir];
+      if (next) { st.pageId = next.id; render(); }
+    },
+  });
+  $("#back").onclick = () => { st.pageId = st.stack.pop() ?? D.mainPages(profile())[0].id; render(); };
+  $("#pc-pick").onclick = pcSheet;
+  $("#edit").onclick = () => {
+    if (!st.editing && st.conn !== "open") return toast("연결되면 고칠 수 있어요");
+    st.editing = !st.editing;
+    render();
+  };
+  $("#settings").onclick = settingsSheet;
+  $("#profiles").onclick = (e) => {
+    const c = e.target.closest("[data-profile]");
+    if (!c) return;
+    pickProfile(c.dataset.profile, true);
+  };
+  $("#dots").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.page) { st.pageId = b.dataset.page; return render(); }
+    if (b.id === "add-page") {
+      const r = D.addPage(st.config, st.profileId);
+      st.pageId = r.pageId;
+      return saveConfig(r.config);
+    }
+    if (b.id === "del-page") {
+      const pages = D.mainPages(profile());
+      const k = pages.findIndex((p) => p.id === st.pageId);
+      const c = D.removePage(st.config, st.profileId, st.pageId);
+      st.pageId = (pages[k - 1] ?? pages[k + 1]).id;
+      return saveConfig(c);
+    }
+  };
+  addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible" || !conn) return;
+    if (st.conn === "open") conn.send({ t: "hello" });
+    else conn.wake();
+  });
+  connect();
+  render();
+  if (st.showRecovery) { st.showRecovery = false; showRecoveryCode(true); }
+}
+
+function connect() {
+  conn?.stop();
+  conn = new Conn({
+    url: () => {
+      if (MODE === "relay") {
+        const u = store.user;
+        return `${RELAY.replace(/^http/, "ws")}/ws?role=phone&user=${encodeURIComponent(u.userId)}&key=${encodeURIComponent(u.userKey)}`;
+      }
+      const pcId = Object.keys(store.pcs)[0];
+      const ts = Date.now();
+      const scheme = location.protocol === "https:" ? "wss" : "ws";
+      return `${scheme}://${DIRECT_HOST}/ws?role=phone&pc=${encodeURIComponent(pcId)}&ts=${ts}&sig=${signHello(store.secretOf(pcId), pcId, ts)}`;
+    },
+    onState: (s) => {
+      st.conn = s;
+      if (s === "open") conn.send({ t: "hello" });
+      else if (st.editing) st.editing = false;
+      render();
+    },
+    onMessage,
+  });
+  conn.start();
+}
+
+function onMessage(m) {
+  switch (m.t) {
+    case "pcs":
+      st.pcs = Array.isArray(m.list) ? m.list : [];
+      for (const p of st.pcs) if (store.pcs[p.pcId] && store.pcs[p.pcId].name !== p.name) store.addPc(p.pcId, store.pcs[p.pcId].secret, p.name);
+      choosePc();
+      autoProfile();
+      if (MODE === "direct" && st.pcs[0]) {
+        $('meta[name="apple-mobile-web-app-title"]')?.setAttribute("content", `덱 ${st.pcs[0].name}${USB ? " 유선" : ""}`);
+      }
+      return render();
+    case "config": {
+      if (m.data == null) {
+        if (!st.seededConfig) { st.seededConfig = true; saveConfig(D.normalize(defaultConfig())); }
+        return;
+      }
+      const c = D.normalize(m.data);
+      if (!c) return;
+      st.config = c;
+      store.cacheConfig(m.version, m.data);
+      if (!D.getProfile(c, st.profileId)) { st.profileId = null; autoProfile(true); }
+      if (!D.getPage(profile(), st.pageId)) { st.pageId = D.mainPages(profile())[0].id; st.stack = []; }
+      return render();
+    }
+    case "app": {
+      const p = pcOf(m.pcId);
+      if (p) p.app = m.app;
+      if (m.pcId === st.pcId) autoProfile();
+      return;
+    }
+    case "result": {
+      const key = `${m.pcId}:${m.seq}`;
+      const pend = st.pending.get(key);
+      if (!pend) return;
+      clearTimeout(pend.timer);
+      st.pending.delete(key);
+      view?.flash(pend.buttonId, !!m.ok, m.reason);
+      return;
+    }
+  }
+}
+
+/** 고른 PC가 꺼져 있고 켜진 PC가 하나뿐이면 그쪽으로 */
+function choosePc() {
+  const ids = st.pcs.map((p) => p.pcId);
+  const on = st.pcs.filter((p) => p.online);
+  let id = ids.includes(st.pcId) ? st.pcId : ids.includes(store.lastPc) ? store.lastPc : null;
+  if ((!id || !pcOf(id).online) && on.length === 1) id = on[0].pcId;
+  st.pcId = id ?? ids[0] ?? null;
+}
+
+function pickPc(id) {
+  st.pcId = id;
+  store.setLastPc(id);
+  st.profileId = null;
+  autoProfile(true);
+  render();
+}
+
+function autoProfile(force = false) {
+  if (!st.config) return;
+  if (!force && !st.config.autoSwitch) return;
+  const want = st.config.autoSwitch
+    ? D.profileForApp(st.config, pcOf(st.pcId)?.app ?? "")
+    : D.getProfile(st.config, st.profileId) ? st.profileId : st.config.defaultProfileId;
+  if (force || want !== st.profileId) pickProfile(want, true);
+}
+
+function pickProfile(id, manual) {
+  if (!D.getProfile(st.config, id)) return;
+  if (id === st.profileId && !manual) return;
+  st.profileId = id;
+  st.pageId = D.mainPages(profile())[0].id;
+  st.stack = [];
+  render();
+}
+
+function render() {
+  if (!view) return;
+  const pc = pcOf(st.pcId);
+  const live = st.conn === "open";
+  $("#pc-name").textContent = pc ? pc.name : live ? "PC 없음" : "연결하는 중";
+  $("#pc-dot").classList.toggle("on", !!(live && pc?.online));
+  $("#back").hidden = !st.stack.length;
+  const edit = $("#edit");
+  edit.className = st.editing ? "dt-btn dt-btn--primary dt-btn--s" : "icon-btn";
+  edit.innerHTML = st.editing ? "완료" : `${icon("pencil", 20)}<span>편집</span>`;
+
+  // 알림 줄
+  let notice = "";
+  if (st.conn === "waiting") notice = `<div class="notice warn" role="status">${icon("circle-alert", 20)}<span class="grow">연결이 끊겼어요. 다시 연결하고 있어요.</span><button class="dt-btn dt-btn--weak dt-btn--xs" id="retry">지금 다시</button></div>`;
+  else if (live && pc && !pc.online) notice = `<div class="notice" role="status"><span class="grow">${esc(josa(pc.name, "이/가"))} 꺼져 있어요. PC에서 PhoneDeck을 켜 주세요.</span></div>`;
+  else if (live && pc && !store.secretOf(pc.pcId)) notice = `<div class="notice warn" role="status">${icon("circle-alert", 20)}<span class="grow">이 폰은 ${esc(josa(pc.name, "과/와"))} 다시 연결해야 해요. PC 창에서 폰과 연결하기를 눌러 주세요.</span></div>`;
+  else if (live && !st.pcs.length && MODE === "relay") notice = `<div class="notice" role="status"><span class="grow">연결된 PC가 없어요. 설정에서 PC를 더해 주세요.</span></div>`;
+  $("#notice").innerHTML = notice;
+  $("#retry")?.addEventListener("click", () => conn.wake());
+
+  if (!st.config) {
+    $("#grid").innerHTML = "";
+    $("#dots").innerHTML = "";
+    $("#profiles").innerHTML = "";
+    return;
+  }
+  if (!profile()) autoProfile(true);
+  if (!page()) st.pageId = D.mainPages(profile())[0].id;
+
+  const labels = {};
+  for (const [id, t] of st.timers) labels[id] = fmt(Math.max(0, Math.ceil((t.end - Date.now()) / 1000)));
+  view.render({ page: page(), editing: st.editing, off: !(live && pc?.online), labels });
+
+  const pages = D.mainPages(profile());
+  const cur = page();
+  let dots = "";
+  if (!st.stack.length && (pages.length > 1 || st.editing)) {
+    dots = pages.map((p, i) => `<button data-page="${p.id}" aria-label="${i + 1}쪽" aria-current="${p.id === st.pageId}"></button>`).join("");
+  }
+  if (st.editing && !st.stack.length) {
+    dots += `<button class="add-page" id="add-page">쪽 더하기</button>`;
+    if (pages.length > 1 && cur.buttons.every((b) => !b)) dots += `<button class="add-page" id="del-page">이 쪽 지우기</button>`;
+  }
+  if (st.stack.length) dots = `<span class="small muted">${esc(cur.name || "폴더")}</span>`;
+  $("#dots").innerHTML = dots;
+
+  $("#profiles").innerHTML = st.config.profiles.map((p) =>
+    `<button class="dt-chip" data-profile="${p.id}" aria-pressed="${p.id === st.profileId}">${esc(p.name)}</button>`).join("");
+}
+
+// ---------- 누르기 ----------
+
+function onPress(b) {
+  const a = b.action;
+  if (a?.type === "folder") {
+    if (!D.getPage(profile(), a.pageId)) return view.flash(b.id, false, "failed");
+    st.stack.push(st.pageId);
+    st.pageId = a.pageId;
+    return render();
+  }
+  if (a?.type === "timer") return toggleTimer(b);
+  const pc = pcOf(st.pcId);
+  if (st.conn !== "open") return view.flash(b.id, false, "offline");
+  if (!pc || !pc.online) return view.flash(b.id, false, "pc_offline");
+  const secret = store.secretOf(pc.pcId);
+  if (!secret) return view.flash(b.id, false, "no_secret");
+  const seq = store.nextSeq(pc.pcId);
+  const ts = Date.now();
+  const sig = signPress(secret, { pcId: pc.pcId, seq, ts, buttonId: b.id });
+  if (!conn.send({ t: "press", pcId: pc.pcId, seq, ts, buttonId: b.id, sig })) return view.flash(b.id, false, "offline");
+  const key = `${pc.pcId}:${seq}`;
+  const timer = setTimeout(() => {
+    st.pending.delete(key);
+    view.flash(b.id, false, "failed");
+  }, 8000);
+  st.pending.set(key, { buttonId: b.id, timer });
+}
+
+function toggleTimer(b) {
+  const old = st.timers.get(b.id);
+  if (old) {
+    clearInterval(old.iv);
+    st.timers.delete(b.id);
+    return render();
+  }
+  const t = { end: Date.now() + b.action.seconds * 1000 };
+  t.iv = setInterval(() => {
+    const left = Math.ceil((t.end - Date.now()) / 1000);
+    if (left > 0) return view.setLabel(b.id, fmt(left));
+    clearInterval(t.iv);
+    st.timers.delete(b.id);
+    navigator.vibrate?.([200, 100, 200]);
+    toast(`${b.label} 타이머가 끝났어요`);
+    render();
+  }, 250);
+  st.timers.set(b.id, t);
+  render();
+}
+
+// ---------- 편집 ----------
+
+function saveConfig(c) {
+  if (!c || st.conn !== "open") { toast("연결이 끊겨 저장하지 못했어요"); return false; }
+  let ok;
+  if (MODE === "relay") ok = conn.send({ t: "config:put", data: c });
+  else {
+    const pcId = Object.keys(store.pcs)[0];
+    const dataJson = JSON.stringify(c);
+    const ts = Date.now();
+    ok = conn.send({ t: "config:put", dataJson, ts, sig: signConfig(store.secretOf(pcId), pcId, ts, dataJson) });
+  }
+  if (!ok) { toast("연결이 끊겨 저장하지 못했어요"); return false; }
+  st.config = c;
+  store.cacheConfig(store.config?.version ?? 0, c);
+  render();
+  return true;
+}
+
+function openEdit(index) {
+  if (st.conn !== "open") return toast("연결되면 고칠 수 있어요");
+  const pg = page();
+  const button = pg.buttons[index];
+  openEditor({
+    button,
+    pcs: st.pcs.map((p) => ({ pcId: p.pcId, name: p.name })),
+    onSave: (nb, { makeFolder }) => {
+      let c = st.config;
+      if (makeFolder) {
+        const r = D.addPage(c, st.profileId, { sub: true, name: nb.label });
+        c = r.config;
+        nb.action.pageId = r.pageId;
+      }
+      if (saveConfig(D.setButton(c, st.profileId, pg.id, index, nb))) toast(button ? "고쳤어요" : "버튼을 만들었어요");
+    },
+    onDelete: () => {
+      if (saveConfig(D.removeButton(st.config, st.profileId, pg.id, index))) toast("버튼을 지웠어요");
+    },
+  });
+}
+
+// ---------- 시트: PC 고르기, 설정 ----------
+
+function pcStatus(p) {
+  if (!store.secretOf(p.pcId)) return "다시 연결해야 해요";
+  return p.online ? "켜져 있어요" : "꺼져 있어요";
+}
+
+function pcSheet() {
+  if (!st.pcs.length) return MODE === "relay" ? addPcSheet() : null;
+  sheet(`${head("PC 고르기")}<div class="sheet-body"><ul class="list">${st.pcs.map((p) => `
+    <li><button class="list-row" data-pc="${esc(p.pcId)}"><span class="dot${p.online ? " on" : ""}"></span>
+      <span class="txt"><span class="t1">${esc(p.name)}</span><span class="t2">${pcStatus(p)}</span></span>
+      ${p.pcId === st.pcId ? `<span class="check">${icon("check", 22, "고름")}</span>` : ""}</button></li>`).join("")}
+    </ul>${MODE === "relay" ? `<button class="list-row" data-add style="margin:0 calc(var(--sp-5) * -1);width:calc(100% + var(--sp-5) * 2)">${icon("plus")}<span class="txt"><span class="t1">PC 더하기</span></span></button>` : ""}</div>`, {
+    onClick: (e, d) => {
+      const r = e.target.closest("[data-pc]");
+      if (r) { d.close(); return pickPc(r.dataset.pc); }
+      if (e.target.closest("[data-add]")) { d.close(); addPcSheet(); }
+    },
+  });
+}
+
+function addPcSheet() {
+  const d = sheet(`${head("PC 더하기")}
+    <form class="sheet-body" id="add-form" novalidate>
+      <ol class="steps" style="margin-bottom:var(--sp-5)"><li>더할 PC에서 PhoneDeck을 켜요</li><li>PC 창에서 폰과 연결하기를 눌러요</li><li>QR을 폰 카메라로 찍거나 번호를 넣어요</li></ol>
+      <div class="field"><label for="add-code">연결 번호</label><input id="add-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6자리 숫자">
+      <p class="field-msg" id="add-msg" role="alert" hidden></p></div>
+    </form>
+    <div class="sheet-foot"><button class="dt-btn dt-btn--weak dt-btn--l" data-close>닫기</button>
+    <button class="dt-btn dt-btn--primary dt-btn--l" type="submit" form="add-form">연결하기</button></div>`);
+  $("#add-form", d).onsubmit = async (e) => {
+    e.preventDefault();
+    const code = $("#add-code", d).value.replace(/\D/g, "");
+    const msg = $("#add-msg", d);
+    if (code.length !== 6) { msg.textContent = "6자리 숫자를 넣어 주세요"; msg.hidden = false; return; }
+    const err = await claim({ code });
+    if (err) { msg.textContent = err; msg.hidden = false; return; }
+    d.close();
+    conn.send({ t: "hello" });
+    render();
+  };
+}
+
+function settingsSheet() {
+  const c = st.config;
+  const d = sheet(`${head("설정")}<div class="sheet-body">
+    ${c ? `<label class="list-row" style="margin:0 calc(var(--sp-5) * -1);width:calc(100% + var(--sp-5) * 2)">
+      <span class="txt"><span class="t1">앞 창 따라 프로필 바꾸기</span><span class="t2">PC에서 엑셀을 켜면 엑셀 버튼으로 바뀌어요</span></span>
+      <input type="checkbox" role="switch" id="auto"${c.autoSwitch ? " checked" : ""}></label>` : ""}
+    <h3 class="group-title">PC</h3>
+    <ul class="list">${st.pcs.map((p) => `<li><button class="list-row" data-pc="${esc(p.pcId)}"><span class="dot${p.online ? " on" : ""}"></span>
+      <span class="txt"><span class="t1">${esc(p.name)}</span><span class="t2">${pcStatus(p)}</span></span>${MODE === "relay" ? icon("chevron-right", 20) : ""}</button></li>`).join("")}
+      ${MODE === "relay" ? `<li><button class="list-row" data-add>${icon("plus")}<span class="txt"><span class="t1">PC 더하기</span></span></button></li>` : ""}</ul>
+    ${c ? `<h3 class="group-title">프로필</h3><ul class="list">${c.profiles.map((p) => `<li><button class="list-row" data-profile="${p.id}">
+      <span class="txt"><span class="t1">${esc(p.name)}</span><span class="t2">${p.id === c.defaultProfileId ? "기본 프로필" : p.apps.length ? esc(p.apps.join(", ")) : "연결한 프로그램 없음"}</span></span>${icon("chevron-right", 20)}</button></li>`).join("")}
+      <li><button class="list-row" data-new-profile>${icon("plus")}<span class="txt"><span class="t1">프로필 더하기</span></span></button></li></ul>` : ""}
+    <h3 class="group-title">이 폰</h3><ul class="list">
+      ${MODE === "relay" ? `<li><button class="list-row" data-recovery><span class="txt"><span class="t1">복구 코드 보기</span><span class="t2">폰을 바꿀 때 버튼과 PC 목록을 되찾아요</span></span>${icon("chevron-right", 20)}</button></li>` : ""}
+      <li><button class="list-row" data-forget><span class="txt"><span class="t1" style="color:var(--critical)">이 폰에서 연결 지우기</span></span></button></li></ul>
+    </div>`, {
+    onClick: (e, dd) => {
+      const t = e.target.closest("button");
+      if (!t) return;
+      if (t.dataset.pc && MODE === "relay") { dd.close(); return pcEditSheet(t.dataset.pc); }
+      if (t.hasAttribute("data-add")) { dd.close(); return addPcSheet(); }
+      if (t.dataset.profile) { dd.close(); return profileSheet(t.dataset.profile); }
+      if (t.hasAttribute("data-new-profile")) { dd.close(); return profileSheet(null); }
+      if (t.hasAttribute("data-recovery")) { dd.close(); return showRecoveryCode(false); }
+      if (t.hasAttribute("data-forget")) { dd.close(); return forgetSheet(); }
+    },
+  });
+  $("#auto", d)?.addEventListener("change", (e) => {
+    if (saveConfig(D.setAutoSwitch(st.config, e.target.checked))) autoProfile(true);
+    else e.target.checked = !e.target.checked;
+  });
+}
+
+function pcEditSheet(pcId) {
+  const p = pcOf(pcId);
+  if (!p) return;
+  const d = sheet(`${head(esc(p.name))}
+    <form class="sheet-body" id="pc-form" novalidate>
+      <div class="field"><label for="pc-new">이름</label><input id="pc-new" maxlength="60" value="${esc(p.name)}" autocomplete="off"></div>
+      ${store.secretOf(pcId) ? "" : `<p class="muted small">이 폰은 이 PC와 다시 연결해야 버튼이 동작해요. PC 창에서 폰과 연결하기를 누르고 QR을 찍어 주세요.</p>`}
+      <button type="button" class="dt-btn dt-btn--ghost" data-remove style="color:var(--critical);padding:0">이 PC 빼기</button>
+    </form>
+    <div class="sheet-foot"><button class="dt-btn dt-btn--weak dt-btn--l" data-close>닫기</button>
+    <button class="dt-btn dt-btn--primary dt-btn--l" type="submit" form="pc-form">이름 바꾸기</button></div>`, {
+    onClick: (e, dd) => {
+      if (!e.target.closest("[data-remove]")) return;
+      dd.close();
+      confirmSheet({
+        title: `${josa(p.name, "을/를")} 뺄까요?`,
+        body: "이 PC는 더 이상 폰의 신호를 받지 않아요. 다시 쓰려면 PC 창에서 새로 연결해요.",
+        action: "PC 빼기",
+        run: () => {
+          if (!conn.send({ t: "pc:remove", pcId })) return toast("연결이 끊겨 빼지 못했어요");
+          store.removePc(pcId);
+          if (st.pcId === pcId) st.pcId = null;
+          toast("PC를 뺐어요");
+        },
+      });
+    },
+  });
+  $("#pc-form", d).onsubmit = (e) => {
+    e.preventDefault();
+    const name = $("#pc-new", d).value.trim();
+    if (!name) return;
+    if (conn.send({ t: "pc:rename", pcId, name })) { d.close(); toast("이름을 바꿨어요"); }
+    else toast("연결이 끊겨 바꾸지 못했어요");
+  };
+}
+
+function profileSheet(id) {
+  const p = id && D.getProfile(st.config, id);
+  const isDefault = id === st.config.defaultProfileId;
+  const d = sheet(`${head(p ? "프로필 고치기" : "새 프로필")}
+    <form class="sheet-body" id="pf-form" novalidate>
+      <div class="field"><label for="pf-name">이름</label><input id="pf-name" maxlength="30" value="${esc(p?.name ?? "")}" placeholder="예: 크롬" autocomplete="off"></div>
+      ${isDefault ? `<p class="muted small">기본 프로필은 맞는 프로필이 없는 프로그램에서 보여요.</p>` : `
+      <div class="field"><label for="pf-apps">연결할 프로그램</label><input id="pf-apps" value="${esc(p?.apps.join(", ") ?? "")}" placeholder="예: chrome.exe" autocomplete="off" spellcheck="false">
+      <p class="hint">이 프로그램이 앞에 오면 이 프로필로 바뀌어요. 여러 개는 쉼표로 나눠요.${pcOf(st.pcId)?.app ? ` 지금 PC 앞 창은 ${esc(josa(pcOf(st.pcId).app, "이에요/예요"))}.` : ""}</p></div>`}
+      ${p && !isDefault ? `<button type="button" class="dt-btn dt-btn--ghost" data-del style="color:var(--critical);padding:0">이 프로필 지우기</button>` : ""}
+      <p class="field-msg" id="pf-msg" role="alert" hidden></p>
+    </form>
+    <div class="sheet-foot"><button class="dt-btn dt-btn--weak dt-btn--l" data-close>닫기</button>
+    <button class="dt-btn dt-btn--primary dt-btn--l" type="submit" form="pf-form">${p ? "저장하기" : "만들기"}</button></div>`, {
+    onClick: (e, dd) => {
+      if (!e.target.closest("[data-del]")) return;
+      dd.close();
+      confirmSheet({
+        title: `${p.name} 프로필을 지울까요?`, body: "이 프로필의 버튼도 모두 지워져요.", action: "프로필 지우기",
+        run: () => { if (saveConfig(D.removeProfile(st.config, id))) { autoProfile(true); toast("프로필을 지웠어요"); } },
+      });
+    },
+  });
+  $("#pf-form", d).onsubmit = (e) => {
+    e.preventDefault();
+    const name = $("#pf-name", d).value.trim();
+    const apps = ($("#pf-apps", d)?.value ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    if (!name) { const m = $("#pf-msg", d); m.textContent = "이름을 적어 주세요"; m.hidden = false; return; }
+    let c;
+    if (p) c = D.updateProfile(st.config, id, isDefault ? { name } : { name, apps });
+    else {
+      const r = D.addProfile(st.config, name, apps);
+      c = r.config;
+      st.profileId = r.profileId;
+      st.pageId = null;
+    }
+    if (saveConfig(c)) d.close();
+  };
+}
+
+function confirmSheet({ title, body, action, run }) {
+  sheet(`${head(esc(title))}<div class="sheet-body"><p class="muted" style="margin:0">${esc(body)}</p></div>
+    <div class="sheet-foot"><button class="dt-btn dt-btn--weak dt-btn--l" data-close>닫기</button>
+    <button class="dt-btn dt-btn--critical dt-btn--l" data-run>${esc(action)}</button></div>`, {
+    onClick: (e, d) => { if (e.target.closest("[data-run]")) { d.close(); run(); } },
+  });
+}
+
+function forgetSheet() {
+  confirmSheet({
+    title: "이 폰에서 연결을 지울까요?",
+    body: MODE === "relay" ? "PC와 버튼은 그대로 남아요. 복구 코드를 적어 두지 않았다면 이 폰으로 다시 들어올 수 없어요." : "이 PC와의 연결만 지워요. PC 창의 QR을 다시 찍으면 돌아와요.",
+    action: "연결 지우기",
+    run: () => { conn?.stop(); store.reset(); location.reload(); },
+  });
+}
+
+boot();

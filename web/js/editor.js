@@ -1,0 +1,307 @@
+// © 2026 김용현
+// 버튼 편집 시트. 폰에서는 아래에서 올라오고, 넓은 화면에서는 가운데 대화상자.
+import { icon, PICKABLE } from "./icons.js";
+import { checkButton, uid, MEDIA_OPS } from "./deck.js";
+import { MODIFIERS, MAIN_KEYS, parseCombo, joinCombo, keyFromEvent, comboLabel } from "./keys.js";
+import { esc } from "./view.js";
+
+export const TYPE_NAMES = {
+  hotkey: "단축키", macro: "여러 키 차례로", open: "열기", media: "미디어",
+  appVolume: "프로그램 음량", folder: "폴더", timer: "타이머",
+};
+const TYPE_ICONS = { hotkey: "keyboard", macro: "command", open: "app-window", media: "play", appVolume: "volume-2", folder: "folder", timer: "timer" };
+export const typeIcon = (t) => TYPE_ICONS[t];
+const MEDIA_NAMES = { volUp: "음량 높이기", volDown: "음량 낮추기", mute: "음소거", playPause: "재생과 정지", next: "다음 곡", prev: "이전 곡" };
+const OPEN_NAMES = { program: "프로그램", folder: "폴더", file: "파일", url: "웹사이트" };
+const OPEN_HINT = {
+  program: "예: notepad.exe 또는 C:\\Program Files\\...\\app.exe",
+  folder: "예: C:\\Users\\내이름\\Documents",
+  file: "예: D:\\수업\\1단원.pptx",
+  url: "예: https://www.google.com",
+};
+const COLORS = ["", "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"];
+const COLOR_NAMES = { "": "색 없음", red: "빨강", orange: "주황", yellow: "노랑", green: "초록", teal: "청록", blue: "파랑", purple: "보라", pink: "분홍" };
+
+/** 새 버튼의 기본 할 일 */
+export function blankAction(type) {
+  switch (type) {
+    case "hotkey": return { type, keys: "" };
+    case "macro": return { type, steps: [{ k: "keys", keys: "" }] };
+    case "open": return { type, kind: "program", target: { default: "" } };
+    case "media": return { type, op: "playPause" };
+    case "appVolume": return { type, app: "", delta: -10 };
+    case "folder": return { type, pageId: "" };
+    case "timer": return { type, seconds: 300 };
+  }
+  return { type: "hotkey", keys: "" };
+}
+
+let dlg;
+function dialog() {
+  if (dlg) return dlg;
+  dlg = document.createElement("dialog");
+  dlg.className = "sheet";
+  dlg.setAttribute("aria-labelledby", "ed-title");
+  document.body.append(dlg);
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+  return dlg;
+}
+
+/**
+ * o: { button|null, pcs:[{pcId,name}], onSave(button, {makeFolder}), onDelete() }
+ */
+export function openEditor(o) {
+  const d = dialog();
+  const isNew = !o.button;
+  const b = structuredClone(o.button ?? { id: uid("b"), label: "", icon: "keyboard", action: blankAction("hotkey") });
+  const wasFolder = o.button?.action?.type === "folder";
+  let listening = null; // 키를 듣고 있는 칸
+
+  const render = () => {
+    const a = b.action;
+    const textIcon = b.icon?.startsWith("text:") ? b.icon.slice(5) : "";
+    d.innerHTML = `
+      <div class="sheet-head">
+        <h2 id="ed-title">${isNew ? "새 버튼" : "버튼 고치기"}</h2>
+        <button class="icon-btn" data-close aria-label="닫기">${icon("x")}</button>
+      </div>
+      <form class="sheet-body" novalidate>
+        <div class="field">
+          <label for="ed-label">이름</label>
+          <input id="ed-label" maxlength="20" value="${esc(b.label)}" placeholder="예: 다음 슬라이드" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="ed-type">할 일</label>
+          <select id="ed-type">${Object.entries(TYPE_NAMES).map(([k, v]) => `<option value="${k}"${a.type === k ? " selected" : ""}>${v}</option>`).join("")}</select>
+        </div>
+        <div id="ed-action">${actionFields(a)}</div>
+        <div class="field">
+          <span class="lbl">아이콘</span>
+          <div class="icon-grid" role="group" aria-label="아이콘">${PICKABLE.map((n) =>
+            `<button type="button" data-icon="${n}" aria-label="${n}" aria-pressed="${b.icon === n}">${icon(n, 22)}</button>`).join("")}</div>
+          <input id="ed-text" maxlength="3" value="${esc(textIcon)}" placeholder="아이콘 대신 글자 (3자까지)" autocomplete="off">
+        </div>
+        <div class="field">
+          <span class="lbl">색</span>
+          <div class="swatches" role="radiogroup" aria-label="버튼 색">${COLORS.map((c) => `
+            <label class="swatch" style="${c ? `--sw-bg:var(--c-${c}-bg);--sw-fg:var(--c-${c})` : ""}">
+              <input type="radio" name="ed-color" value="${c}" aria-label="${COLOR_NAMES[c]}"${(b.color ?? "") === c ? " checked" : ""}>${icon("check", 18)}
+            </label>`).join("")}</div>
+        </div>
+        <p class="field-msg" id="ed-msg" role="alert" hidden></p>
+      </form>
+      <div class="sheet-foot">
+        ${isNew ? "" : `<button class="dt-btn dt-btn--ghost dt-btn--l" data-del style="color:var(--critical)">지우기</button>`}
+        <button class="dt-btn dt-btn--weak dt-btn--l" data-close>닫기</button>
+        <button class="dt-btn dt-btn--primary dt-btn--l" data-save>저장하기</button>
+      </div>`;
+  };
+
+  const actionFields = (a) => {
+    switch (a.type) {
+      case "hotkey":
+        return comboField("hk", a.keys) + focusField(a);
+      case "macro":
+        return `<div class="field"><span class="lbl">차례</span><div class="steps-edit">${a.steps.map((s, i) => stepRow(s, i)).join("")}</div>
+          <div class="row"><button type="button" class="dt-btn dt-btn--weak dt-btn--s" data-add-step="keys">${icon("plus", 16)}키</button>
+          <button type="button" class="dt-btn dt-btn--weak dt-btn--s" data-add-step="text">${icon("plus", 16)}글자</button>
+          <button type="button" class="dt-btn dt-btn--weak dt-btn--s" data-add-step="wait">${icon("plus", 16)}기다리기</button></div>
+          <p class="hint">글자 넣기는 한글도 그대로 들어가요.</p></div>` + focusField(a);
+      case "open": {
+        const others = o.pcs.filter((p) => p.pcId);
+        return `<div class="field"><span class="lbl">무엇을 열까요</span>
+          <div class="dt-seg" role="radiogroup">${Object.entries(OPEN_NAMES).map(([k, v]) =>
+            `<label><input type="radio" name="ed-kind" value="${k}"${a.kind === k ? " checked" : ""}><span>${v}</span></label>`).join("")}</div></div>
+          <div class="field"><label for="ed-target">${a.kind === "url" ? "주소" : "경로"}</label>
+          <input id="ed-target" value="${esc(a.target.default ?? "")}" placeholder="${esc(OPEN_HINT[a.kind])}" autocomplete="off" spellcheck="false">
+          <p class="hint">${a.kind === "url" ? "모든 PC에서 같은 주소를 열어요." : "프로그램과 파일은 PC에서 처음 한 번 허락하면 열려요."}</p></div>
+          ${a.kind !== "url" && others.length > 1 ? `<div class="field"><span class="lbl">PC마다 경로가 다르면</span>${others.map((p) => `
+            <input data-pc="${esc(p.pcId)}" value="${esc(a.target[p.pcId] ?? "")}" placeholder="${esc(p.name)}에서만 쓸 경로" aria-label="${esc(p.name)} 경로" autocomplete="off" spellcheck="false">`).join("")}
+            <p class="hint">비워 두면 위의 경로를 써요.</p></div>` : ""}`;
+      }
+      case "media":
+        return `<div class="field"><label for="ed-op">동작</label><select id="ed-op">${MEDIA_OPS.map((k) =>
+          `<option value="${k}"${a.op === k ? " selected" : ""}>${MEDIA_NAMES[k]}</option>`).join("")}</select></div>`;
+      case "appVolume":
+        return `<div class="field"><label for="ed-app">프로그램</label>
+          <input id="ed-app" value="${esc(a.app)}" placeholder="예: chrome.exe" autocomplete="off" spellcheck="false"></div>
+          <div class="field"><span class="lbl">바꿀 양</span><div class="dt-seg" role="radiogroup">${[[-10, "10 낮추기"], [10, "10 높이기"], [0, "음소거"]].map(([v, t]) =>
+            `<label><input type="radio" name="ed-delta" value="${v}"${a.delta === v ? " checked" : ""}><span>${t}</span></label>`).join("")}</div></div>`;
+      case "folder":
+        return `<p class="hint field">${wasFolder ? "누르면 폴더 안 페이지로 가요. 폴더 안 버튼은 폴더에 들어가서 고쳐요." : "저장하면 빈 폴더 페이지가 생겨요. 누르면 그 페이지로 가요."}</p>`;
+      case "timer": {
+        const m = Math.floor(a.seconds / 60), s = a.seconds % 60;
+        return `<div class="field"><span class="lbl">시간</span><div class="row">
+          <input id="ed-min" type="number" inputmode="numeric" min="0" max="1440" value="${m}" aria-label="분"><span>분</span>
+          <input id="ed-sec" type="number" inputmode="numeric" min="0" max="59" value="${s}" aria-label="초"><span>초</span></div>
+          <p class="hint">폰 화면에서 줄어들어요. 다시 누르면 멈춰요.</p></div>`;
+      }
+    }
+    return "";
+  };
+
+  const comboField = (id, combo) => {
+    const ks = parseCombo(combo) ?? [];
+    const mods = ks.filter((k) => MODIFIERS.includes(k));
+    const key = ks.find((k) => !MODIFIERS.includes(k)) ?? "";
+    return `<div class="field" data-combo="${id}">
+      <span class="lbl">누를 키</span>
+      <button type="button" class="combo-view" data-listen="${id}" aria-label="키보드로 직접 누르기">${combo ? esc(comboLabel(combo)) : '<span class="muted">아래에서 고르거나, 눌러서 키보드로 넣기</span>'}</button>
+      <div class="chips">${MODIFIERS.map((m) => `<button type="button" class="dt-chip" data-mod="${m}" aria-pressed="${mods.includes(m)}">${m}</button>`).join("")}</div>
+      <select data-key aria-label="키"><option value="">키 고르기</option>${MAIN_KEYS.map((k) => `<option${k === key ? " selected" : ""}>${esc(k)}</option>`).join("")}</select>
+    </div>`;
+  };
+
+  const stepRow = (s, i) => `<div class="step-row" data-step="${i}">
+    <select data-k aria-label="${i + 1}번째 종류">${[["keys", "키"], ["text", "글자"], ["wait", "기다리기"]].map(([k, t]) => `<option value="${k}"${s.k === k ? " selected" : ""}>${t}</option>`).join("")}</select>
+    ${s.k === "keys" ? `<input data-v value="${esc(s.keys ?? "")}" placeholder="예: Ctrl+C" aria-label="${i + 1}번째 키" autocomplete="off" spellcheck="false">`
+      : s.k === "text" ? `<input data-v value="${esc(s.text ?? "")}" placeholder="넣을 글자" aria-label="${i + 1}번째 글자" autocomplete="off">`
+      : `<input data-v type="number" inputmode="decimal" step="0.1" min="0.1" max="10" value="${(s.ms ?? 500) / 1000}" aria-label="${i + 1}번째 기다릴 초">`}
+    <button type="button" class="icon-btn" data-del-step="${i}" aria-label="${i + 1}번째 지우기">${icon("trash-2", 20)}</button>
+  </div>`;
+
+  const focusField = (a) => `<details class="field"><summary class="lbl" style="cursor:pointer;min-height:var(--touch);display:flex;align-items:center">보내기 전에 창 앞으로 가져오기</summary>
+    <input id="ed-focus" value="${esc(a.focus ?? "")}" placeholder="예: EXCEL.EXE" autocomplete="off" spellcheck="false" aria-label="앞으로 가져올 프로그램">
+    <p class="hint">비워 두면 지금 앞에 있는 창으로 보내요.</p></details>`;
+
+  // 화면 값 → b
+  const read = () => {
+    const q = (s) => d.querySelector(s);
+    b.label = q("#ed-label").value.trim();
+    const txt = q("#ed-text").value.trim();
+    if (txt) b.icon = "text:" + txt;
+    else if (b.icon?.startsWith("text:")) b.icon = "keyboard";
+    const color = d.querySelector('input[name="ed-color"]:checked')?.value;
+    if (color) b.color = color; else delete b.color;
+    const a = b.action;
+    const focus = q("#ed-focus")?.value.trim();
+    if (focus !== undefined) { if (focus) a.focus = focus; else delete a.focus; }
+    switch (a.type) {
+      case "macro":
+        d.querySelectorAll("[data-step]").forEach((row) => {
+          const s = a.steps[+row.dataset.step];
+          const v = row.querySelector("[data-v]").value;
+          if (s.k === "keys") s.keys = v.trim();
+          else if (s.k === "text") s.text = v;
+          else s.ms = Math.round(parseFloat(v) * 1000) || 0;
+        });
+        break;
+      case "open":
+        a.kind = d.querySelector('input[name="ed-kind"]:checked')?.value ?? a.kind;
+        a.target = { default: q("#ed-target").value.trim() };
+        d.querySelectorAll("[data-pc]").forEach((el) => { if (el.value.trim()) a.target[el.dataset.pc] = el.value.trim(); });
+        if (!a.target.default) delete a.target.default;
+        break;
+      case "media": a.op = q("#ed-op").value; break;
+      case "appVolume":
+        a.app = q("#ed-app").value.trim();
+        a.delta = +(d.querySelector('input[name="ed-delta"]:checked')?.value ?? a.delta);
+        break;
+      case "timer":
+        a.seconds = (parseInt(q("#ed-min").value, 10) || 0) * 60 + (parseInt(q("#ed-sec").value, 10) || 0);
+        break;
+    }
+  };
+
+  const rerender = () => {
+    const keepScroll = d.querySelector(".sheet-body")?.scrollTop ?? 0;
+    render();
+    d.querySelector(".sheet-body").scrollTop = keepScroll;
+  };
+
+  const setCombo = (combo) => {
+    if (b.action.type === "hotkey") b.action.keys = combo;
+    rerender();
+  };
+
+  d.onclick = (e) => {
+    const t = e.target.closest("button");
+    if (!t) return;
+    if (t.hasAttribute("data-close")) { e.preventDefault(); return d.close(); }
+    if (t.hasAttribute("data-save")) {
+      read();
+      if (b.action.type === "folder" && !wasFolder) b.action.pageId = "pending";
+      const msg = checkButton(b);
+      const el = d.querySelector("#ed-msg");
+      if (msg) { el.textContent = msg; el.hidden = false; return; }
+      const makeFolder = b.action.type === "folder" && !wasFolder;
+      d.close();
+      return o.onSave(b, { makeFolder });
+    }
+    if (t.hasAttribute("data-del")) { d.close(); return o.onDelete?.(); }
+    if (t.dataset.icon) {
+      read();
+      b.icon = t.dataset.icon;
+      d.querySelector("#ed-text").value = "";
+      d.querySelectorAll("[data-icon]").forEach((x) => x.setAttribute("aria-pressed", String(x === t)));
+      return;
+    }
+    if (t.dataset.mod) {
+      read();
+      const ks = parseCombo(b.action.keys) ?? [];
+      const mods = ks.filter((k) => MODIFIERS.includes(k));
+      const key = ks.find((k) => !MODIFIERS.includes(k));
+      const next = mods.includes(t.dataset.mod) ? mods.filter((m) => m !== t.dataset.mod) : [...mods, t.dataset.mod];
+      return setCombo(joinCombo(next, key));
+    }
+    if (t.dataset.listen) {
+      listening = listening ? null : t.dataset.listen;
+      t.classList.toggle("listening", !!listening);
+      if (listening) t.textContent = "누를 키 조합을 눌러 주세요";
+      else rerender();
+      return;
+    }
+    if (t.dataset.addStep) {
+      read();
+      const k = t.dataset.addStep;
+      b.action.steps.push(k === "keys" ? { k, keys: "" } : k === "text" ? { k, text: "" } : { k, ms: 500 });
+      return rerender();
+    }
+    if (t.dataset.delStep) {
+      read();
+      b.action.steps.splice(+t.dataset.delStep, 1);
+      return rerender();
+    }
+  };
+
+  d.onchange = (e) => {
+    const t = e.target;
+    if (t.id === "ed-type") {
+      read();
+      const prevType = b.action.type;
+      b.action = blankAction(t.value);
+      if (!b.icon || b.icon === typeIcon(prevType) || b.icon === "keyboard") b.icon = typeIcon(t.value);
+      return rerender();
+    }
+    if (t.name === "ed-kind") { read(); return rerender(); }
+    if (t.hasAttribute("data-key")) {
+      read();
+      const ks = parseCombo(b.action.keys) ?? [];
+      return setCombo(joinCombo(ks.filter((k) => MODIFIERS.includes(k)), t.value));
+    }
+    if (t.hasAttribute("data-k")) {
+      read();
+      const i = +t.closest("[data-step]").dataset.step;
+      const k = t.value;
+      b.action.steps[i] = k === "keys" ? { k, keys: "" } : k === "text" ? { k, text: "" } : { k, ms: 500 };
+      return rerender();
+    }
+  };
+
+  d.onkeydown = (e) => {
+    if (!listening) return;
+    if (e.key === "Escape" && !e.ctrlKey && !e.altKey && !e.shiftKey) return; // 닫기는 그대로
+    e.preventDefault();
+    const key = keyFromEvent(e);
+    if (!key) return;
+    const mods = [e.ctrlKey && "Ctrl", e.shiftKey && "Shift", e.altKey && "Alt", e.metaKey && "Win"].filter(Boolean);
+    listening = null;
+    read();
+    setCombo(joinCombo(mods, key));
+  };
+
+  d.onclose = () => { listening = null; o.onClose?.(); };
+  render();
+  d.showModal();
+  if (isNew) d.querySelector("#ed-label").focus();
+}
