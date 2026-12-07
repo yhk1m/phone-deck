@@ -124,7 +124,7 @@ export class UserRoom extends DurableObject<Env> {
   }
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
-    if (typeof raw !== "string" || raw.length > 300_000) return;
+    if (typeof raw !== "string" || raw.length > 2_000_000) return;
     let m: any;
     try { m = JSON.parse(raw); } catch { return; }
     if (!m || typeof m !== "object") return;
@@ -158,6 +158,24 @@ export class UserRoom extends DurableObject<Env> {
         }
         return;
       }
+      case "browse": {
+        // PC 파일 목록, 아이콘 요청: 서명은 PC가 확인한다
+        if (att.role !== "phone" || typeof m.pcId !== "string") return;
+        const targets = this.ctx.getWebSockets(`pc:${m.pcId}`);
+        if (!targets.length) {
+          ws.send(JSON.stringify({ t: "browse:result", pcId: m.pcId, rid: m.rid, error: "pc_offline" }));
+          return;
+        }
+        const out = JSON.stringify({ t: "browse", pcId: m.pcId, kind: m.kind, arg: m.arg, ts: m.ts, rid: m.rid, sig: m.sig });
+        for (const t of targets) {
+          try { t.send(out); } catch {}
+        }
+        return;
+      }
+      case "browse:result":
+        if (att.role !== "pc") return;
+        this.toPhones({ ...m, pcId: att.pcId });
+        return;
       case "result":
         if (att.role !== "pc") return;
         this.toPhones({
@@ -174,7 +192,7 @@ export class UserRoom extends DurableObject<Env> {
       case "config:put": {
         if (!m.data || typeof m.data !== "object") return;
         const json = JSON.stringify(m.data);
-        if (json.length > 256_000) return;
+        if (json.length > 900_000) return; // 버튼 이미지 아이콘 포함
         const version = Number(this.getMeta("configVersion") ?? "0") + 1;
         this.setMeta("config", json);
         this.setMeta("configVersion", String(version));

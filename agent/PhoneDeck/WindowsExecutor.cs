@@ -55,6 +55,9 @@ sealed class WindowsExecutor(Settings settings, Action saveSettings, Func<string
         }
     }
 
+    public Task<System.Text.Json.Nodes.JsonObject> BrowseAsync(string kind, string arg) =>
+        Task.Run(() => kind == "icon" ? FileBrowse.Icon(arg) : FileBrowse.List(arg));
+
     static async Task<string?> PrepareKeysAsync(string? focus)
     {
         if (!string.IsNullOrWhiteSpace(focus) && !await WindowFocus.BringToFrontAsync(focus)) return "app_not_found";

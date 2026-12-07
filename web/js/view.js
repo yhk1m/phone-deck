@@ -1,5 +1,6 @@
 // © 2026 김용현
 // 버튼 격자. 폰 화면과 PC 창 편집 화면이 같이 쓴다.
+import { isImgIcon } from "./browse.js";
 import { icon } from "./icons.js";
 import { CELLS } from "./deck.js";
 
@@ -25,7 +26,8 @@ export const REASONS = {
 export function buttonFace(b, extraLabel) {
   const ic = b.icon?.startsWith("text:")
     ? `<span class="glyph">${esc(b.icon.slice(5, 8))}</span>`
-    : icon(b.icon || "keyboard", 28);
+    : isImgIcon(b.icon) ? `<img class="ic img" src="${esc(b.icon.slice(4))}" alt="">`
+    : icon(b.icon?.startsWith("img:") ? "keyboard" : b.icon || "keyboard", 28);
   const label = extraLabel ?? esc(b.label);
   return `${ic}<span class="label${extraLabel ? " num" : ""}">${label}</span>`;
 }
@@ -73,7 +75,15 @@ export class DeckView {
   }
 
   /** labels: 버튼 id → 이름 자리에 대신 보일 글자 (타이머 남은 시간) */
-  render({ page, editing = false, off = false, labels = {} }) {
+  render({ page, editing = false, off = false, labels = {}, index = -1 }) {
+    // 쪽이 바뀌면 넘기는 방향으로 미끄러지게 (프로필, 폴더가 바뀌면 살짝 나타나게)
+    if (this.page && page && this.page.id !== page.id) {
+      const dir = index >= 0 && this.index >= 0 ? (index > this.index ? "next" : "prev") : "fade";
+      this.grid.classList.remove("anim-next", "anim-prev", "anim-fade");
+      void this.grid.offsetWidth;
+      this.grid.classList.add(`anim-${dir}`);
+    }
+    this.index = index;
     this.page = page;
     this.editing = editing;
     this.labels = labels;

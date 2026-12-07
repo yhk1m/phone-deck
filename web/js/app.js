@@ -7,6 +7,7 @@ import { createStore } from "./store.js";
 import { Conn } from "./conn.js";
 import { icon } from "./icons.js";
 import { DeckView, esc, josa } from "./view.js";
+import { createBrowse } from "./browse.js";
 import { openEditor } from "./editor.js";
 
 const params = new URLSearchParams(location.search);
@@ -296,7 +297,10 @@ function connect() {
   conn.start();
 }
 
+const browser = createBrowse({ send: (m) => conn?.send(m) ?? false, secretOf: (id) => store.secretOf(id) });
+
 function onMessage(m) {
+  if (browser.handle(m)) return;
   switch (m.t) {
     case "pcs":
       st.pcs = Array.isArray(m.list) ? m.list : [];
@@ -411,7 +415,7 @@ function render() {
 
   const labels = {};
   for (const [id, t] of st.timers) labels[id] = fmt(Math.max(0, Math.ceil((t.end - Date.now()) / 1000)));
-  view.render({ page: page(), editing: st.editing, off: !(live && pc?.online), labels });
+  view.render({ page: page(), editing: st.editing, off: !(live && pc?.online), labels, index: D.mainPages(profile()).findIndex((p) => p.id === st.pageId) });
 
   const pages = D.mainPages(profile());
   const cur = page();
@@ -420,7 +424,7 @@ function render() {
     dots = pages.map((p, i) => `<button data-page="${p.id}" aria-label="${i + 1}쪽" aria-current="${p.id === st.pageId}"></button>`).join("");
   }
   if (st.editing && !st.stack.length) {
-    dots += `<button class="add-page" id="add-page">쪽 더하기</button>`;
+    dots += `<button class="add-page" id="add-page">쪽 추가</button>`;
     if (pages.length > 1 && cur.buttons.every((b) => !b)) dots += `<button class="add-page" id="del-page">이 쪽 지우기</button>`;
   }
   if (st.stack.length) dots = `<span class="small muted">${esc(cur.name || "폴더")}</span>`;
@@ -519,6 +523,7 @@ function openEdit(index) {
       if (saveConfig(D.removeButton(st.config, st.profileId, pg.id, index))) toast("버튼을 지웠어요");
     },
     onOpenFolder: (pageId) => { st.stack.push(st.pageId); st.pageId = pageId; render(); },
+    browse: (kind, arg) => browser.request(st.pcId, kind, arg),
   });
 }
 
@@ -535,7 +540,7 @@ function pcSheet() {
     <li><button class="list-row" data-pc="${esc(p.pcId)}"><span class="dot${p.online ? " on" : ""}"></span>
       <span class="txt"><span class="t1">${esc(p.name)}</span><span class="t2">${pcStatus(p)}</span></span>
       ${p.pcId === st.pcId ? `<span class="check">${icon("check", 22, "고름")}</span>` : ""}</button></li>`).join("")}
-    </ul>${MODE === "relay" ? `<button class="list-row" data-add style="margin:0 calc(var(--sp-5) * -1);width:calc(100% + var(--sp-5) * 2)">${icon("plus")}<span class="txt"><span class="t1">PC 더하기</span></span></button>` : ""}</div>`, {
+    </ul>${MODE === "relay" ? `<button class="list-row" data-add style="margin:0 calc(var(--sp-5) * -1);width:calc(100% + var(--sp-5) * 2)">${icon("plus")}<span class="txt"><span class="t1">PC 추가</span></span></button>` : ""}</div>`, {
     onClick: (e, d) => {
       const r = e.target.closest("[data-pc]");
       if (r) { d.close(); return pickPc(r.dataset.pc); }
@@ -545,7 +550,7 @@ function pcSheet() {
 }
 
 function addPcSheet() {
-  const d = sheet(`${head("PC 더하기")}
+  const d = sheet(`${head("PC 추가")}
     <form class="sheet-body" id="add-form" novalidate>
       <ol class="steps" style="margin-bottom:var(--sp-5)"><li>더할 PC에서 PhoneDeck을 켜요</li><li>PC 창에서 폰과 연결하기를 눌러요</li><li>QR을 폰 카메라로 찍거나 번호를 넣어요</li></ol>
       <div class="field"><label for="add-code">연결 번호</label><input id="add-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6자리 숫자">
@@ -575,10 +580,10 @@ function settingsSheet() {
     <h3 class="group-title">PC</h3>
     <ul class="list">${st.pcs.map((p) => `<li><button class="list-row" data-pc="${esc(p.pcId)}"><span class="dot${p.online ? " on" : ""}"></span>
       <span class="txt"><span class="t1">${esc(p.name)}</span><span class="t2">${pcStatus(p)}</span></span>${MODE === "relay" ? icon("chevron-right", 20) : ""}</button></li>`).join("")}
-      ${MODE === "relay" ? `<li><button class="list-row" data-add>${icon("plus")}<span class="txt"><span class="t1">PC 더하기</span></span></button></li>` : ""}</ul>
+      ${MODE === "relay" ? `<li><button class="list-row" data-add>${icon("plus")}<span class="txt"><span class="t1">PC 추가</span></span></button></li>` : ""}</ul>
     ${c ? `<h3 class="group-title">프로필</h3><ul class="list">${c.profiles.map((p) => `<li><button class="list-row" data-profile="${p.id}">
       <span class="txt"><span class="t1">${esc(p.name)}</span><span class="t2">${p.id === c.defaultProfileId ? "기본 프로필" : p.apps.length ? esc(p.apps.join(", ")) : "연결한 프로그램 없음"}</span></span>${icon("chevron-right", 20)}</button></li>`).join("")}
-      <li><button class="list-row" data-new-profile>${icon("plus")}<span class="txt"><span class="t1">프로필 더하기</span></span></button></li></ul>` : ""}
+      <li><button class="list-row" data-new-profile>${icon("plus")}<span class="txt"><span class="t1">프로필 추가</span></span></button></li></ul>` : ""}
     <h3 class="group-title">이 폰</h3><ul class="list">
       ${STANDALONE ? "" : `<li><button class="list-row" data-install><span class="txt"><span class="t1">홈 화면에 추가</span><span class="t2">아이콘을 눌러 앱처럼 바로 열어요</span></span>${icon("chevron-right", 20)}</button></li>`}
       ${MODE === "relay" ? `<li><button class="list-row" data-recovery><span class="txt"><span class="t1">복구 코드 보기</span><span class="t2">폰을 바꿀 때 버튼과 PC 목록을 되찾아요</span></span>${icon("chevron-right", 20)}</button></li>` : ""}

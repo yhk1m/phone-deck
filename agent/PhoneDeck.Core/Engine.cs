@@ -7,6 +7,9 @@ public interface IExecutor
 {
     /// 성공이면 null, 실패면 PROTOCOL.md의 reason 값
     Task<string?> ExecuteAsync(Button button, DeckAction action);
+
+    /// kind "list": 폴더 목록 (arg는 경로나 @desktop, @start, @docs, @downloads), kind "icon": 파일 아이콘 PNG data URL
+    Task<JsonObject> BrowseAsync(string kind, string arg) => Task.FromResult(new JsonObject { ["error"] = "unsupported" });
 }
 
 public sealed class Engine
@@ -104,6 +107,9 @@ public sealed class Engine
             case "press":
                 ToRelay?.Invoke(await HandlePressAsync(m));
                 break;
+            case "browse":
+                if (await HandleBrowseAsync(m) is { } list) ToRelay?.Invoke(list);
+                break;
             case "config":
                 await gate.WaitAsync();
                 try
@@ -131,6 +137,7 @@ public sealed class Engine
         {
             case "hello": return [PcsMsg(), ConfigMsg()];
             case "press": return [await HandlePressAsync(m)];
+            case "browse": return await HandleBrowseAsync(m) is { } list ? [list] : [];
             case "config:put": await HandleDirectConfigAsync(m); return [];
             default: return [];
         }
@@ -141,7 +148,7 @@ public sealed class Engine
         var dataJson = Str(m["dataJson"]);
         var ts = Num(m["ts"]);
         var sig = Str(m["sig"]) ?? "";
-        if (dataJson == null || dataJson.Length > 256_000) return;
+        if (dataJson == null || dataJson.Length > MaxConfig) return;
         if (!Signer.Equal(Signer.Config(settings.PcSecret, settings.PcId, ts, dataJson), sig)) return;
         if (Math.Abs(now() - ts) > 300_000) return;
         JsonNode? data;
@@ -165,6 +172,27 @@ public sealed class Engine
     }
 
     // ---- 공통 ----
+
+    /// 설정 JSON 최대 길이. 버튼 이미지 아이콘(작은 data URL)이 들어가서 넉넉히 잡는다
+    public const int MaxConfig = 900_000;
+
+    async Task<string?> HandleBrowseAsync(JsonObject m)
+    {
+        var kind = Str(m["kind"]) ?? "";
+        var arg = Str(m["arg"]) ?? "";
+        var ts = Num(m["ts"]);
+        if (Str(m["pcId"]) != settings.PcId || (kind != "list" && kind != "icon") || arg.Length > 1000) return null;
+        if (!Signer.Equal(Signer.Browse(settings.PcSecret, settings.PcId, ts, kind, arg), Str(m["sig"]) ?? "")) return null;
+        if (Math.Abs(now() - ts) > 60_000) return null;
+        JsonObject r;
+        try { r = await exec.BrowseAsync(kind, arg); }
+        catch (Exception) { r = new JsonObject { ["error"] = "failed" }; }
+        r["t"] = "browse:result";
+        r["pcId"] = settings.PcId;
+        r["rid"] = Str(m["rid"]) ?? "";
+        r["kind"] = kind;
+        return r.ToJsonString();
+    }
 
     async Task<string> HandlePressAsync(JsonObject m)
     {

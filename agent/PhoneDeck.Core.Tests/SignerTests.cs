@@ -20,6 +20,14 @@ public class SignerTests
     }
 
     [Fact]
+    public void BrowseVectors()
+    {
+        var v = TestUtil.Vectors();
+        foreach (var p in v["browse"]!.AsArray())
+            Assert.Equal((string)p!["sig"]!, Signer.Browse((string)v["secret"]!, (string)p["pcId"]!, (long)p["ts"]!, (string)p["kind"]!, (string)p["arg"]!));
+    }
+
+    [Fact]
     public void ConfigVectors()
     {
         var v = TestUtil.Vectors();

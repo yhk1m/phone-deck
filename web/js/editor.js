@@ -4,6 +4,9 @@ import { icon, PICKABLE } from "./icons.js";
 import { checkButton, uid, MEDIA_OPS } from "./deck.js";
 import { MODIFIERS, MAIN_KEYS, parseCombo, joinCombo, keyFromEvent, comboLabel } from "./keys.js";
 import { esc } from "./view.js";
+import { isImgIcon, photoToIcon } from "./browse.js";
+
+const PLACES = [["@desktop", "바탕 화면"], ["@start", "시작 메뉴"], ["@docs", "문서"], ["@downloads", "다운로드"], ["@drives", "내 PC"]];
 
 export const TYPE_NAMES = {
   hotkey: "단축키", macro: "여러 키 차례로", open: "열기", media: "미디어",
@@ -48,7 +51,8 @@ function dialog() {
 }
 
 /**
- * o: { button|null, pcs:[{pcId,name}], onSave(button, {makeFolder}), onDelete() }
+ * o: { button|null, pcs:[{pcId,name}], onSave(button, {makeFolder}), onDelete(),
+ *      browse?(kind, arg) => Promise<browse:result>  (PC 파일 고르기, 프로그램 아이콘) }
  */
 export function openEditor(o) {
   const d = dialog();
@@ -56,8 +60,78 @@ export function openEditor(o) {
   const b = structuredClone(o.button ?? o.initial ?? { id: uid("b"), label: "", icon: "keyboard", action: blankAction("hotkey") });
   const wasFolder = o.button?.action?.type === "folder";
   let listening = null; // 키를 듣고 있는 칸
+  let browsing = null; // PC에서 고르기 화면 { arg, res, loading, error }
+  let iconBusy = false;
+
+  const browseView = () => {
+    const r = browsing.res;
+    const items = r?.items ?? [];
+    const folderPick = b.action.kind === "folder" && r && !r.error && !r.dir?.startsWith("@");
+    const body = browsing.loading ? `<p class="muted center" role="status">PC에서 목록을 받는 중이에요</p>`
+      : browsing.error ? `<p class="field-msg" role="alert">${esc(browsing.error)}</p>`
+      : !items.length ? `<p class="muted center">이 폴더는 비어 있어요</p>`
+      : `<ul class="list browse-list">${items.map((it, i) => `<li><button type="button" class="list-row" data-pick="${i}">
+          ${it.ic ? `<img class="ic img" src="${esc(it.ic)}" alt="">` : icon(it.k === "folder" ? "folder" : "file", 24)}
+          <span class="txt"><span class="t1">${esc(it.n)}</span></span>${it.k === "folder" ? icon("chevron-right", 20) : ""}</button></li>`).join("")}</ul>
+          ${r.more ? `<p class="hint">300개까지만 보여요. 폴더 안으로 들어가서 찾아 주세요.</p>` : ""}`;
+    d.innerHTML = `
+      <div class="sheet-head">
+        ${r?.parent ? `<button class="icon-btn" data-up aria-label="위 폴더로">${icon("chevron-left")}</button>` : ""}
+        <h2 id="ed-title">${esc(r?.title ?? "PC에서 고르기")}</h2>
+        <button class="icon-btn" data-browse-close aria-label="고르기 닫기">${icon("x")}</button>
+      </div>
+      <div class="sheet-body">
+        <div class="chips scroll-x" role="group" aria-label="자주 쓰는 곳">${PLACES.map(([k, v]) =>
+          `<button type="button" class="dt-chip" data-place="${k}" aria-pressed="${browsing.arg === k}">${v}</button>`).join("")}</div>
+        ${body}
+      </div>
+      <div class="sheet-foot">
+        <button class="dt-btn dt-btn--weak dt-btn--l${folderPick ? "" : " dt-btn--block"}" data-browse-close>돌아가기</button>
+        ${folderPick ? `<button class="dt-btn dt-btn--primary dt-btn--l" data-pick-here>이 폴더 고르기</button>` : ""}
+      </div>`;
+  };
+
+  const loadDir = async (arg) => {
+    browsing = { arg, res: browsing?.res ?? null, loading: true };
+    browseView();
+    try {
+      const res = await o.browse("list", arg);
+      if (!browsing || browsing.arg !== arg) return;
+      browsing = { arg, res, loading: false, error: res.error ? (res.error === "pc_offline" ? "PC가 꺼져 있어요" : "이 폴더를 열 수 없어요") : null };
+    } catch (e) {
+      if (!browsing) return;
+      browsing = { arg, res: null, loading: false, error: e.message === "offline" ? "PC와 연결되면 고를 수 있어요" : "PC가 답하지 않아요. 잠시 뒤 다시 해 주세요" };
+    }
+    browseView();
+  };
+
+  /** 고른 파일의 큰 아이콘을 받아 버튼 아이콘으로 */
+  const useProgramIcon = async (path, quiet) => {
+    if (!o.browse || !path) return;
+    iconBusy = true;
+    try {
+      const r = await o.browse("icon", path);
+      if (r.icon && isImgIcon("img:" + r.icon)) b.icon = "img:" + r.icon;
+      else if (!quiet) throw new Error();
+    } catch {
+      if (!quiet) { const el = d.querySelector("#ed-msg"); if (el) { el.textContent = "이 파일의 아이콘을 가져오지 못했어요"; el.hidden = false; } }
+    } finally { iconBusy = false; }
+    if (!browsing) rerender();
+  };
+
+  const pick = (it) => {
+    const a = b.action;
+    if (it.k === "folder" && a.kind !== "folder") return loadDir(it.p);
+    a.kind = it.k === "folder" ? "folder" : it.k === "program" ? "program" : "file";
+    a.target = { ...a.target, default: it.p };
+    if (!b.label) b.label = it.n.slice(0, 20);
+    browsing = null;
+    rerender();
+    if (it.k !== "folder") useProgramIcon(it.p, true);
+  };
 
   const render = () => {
+    if (browsing) return browseView();
     const a = b.action;
     const textIcon = b.icon?.startsWith("text:") ? b.icon.slice(5) : "";
     d.innerHTML = `
@@ -80,6 +154,11 @@ export function openEditor(o) {
           <div class="icon-grid" role="group" aria-label="아이콘">${PICKABLE.map((n) =>
             `<button type="button" data-icon="${n}" aria-label="${n}" aria-pressed="${b.icon === n}">${icon(n, 22)}</button>`).join("")}</div>
           <input id="ed-text" maxlength="3" value="${esc(textIcon)}" placeholder="아이콘 대신 글자 (3자까지)" autocomplete="off">
+          <div class="row icon-more">
+            ${isImgIcon(b.icon) ? `<img class="icon-preview" src="${esc(b.icon.slice(4))}" alt="지금 아이콘 그림">` : ""}
+            ${a.type === "open" && a.kind !== "url" && a.target?.default && o.browse ? `<button type="button" class="dt-btn dt-btn--weak dt-btn--m" data-prog-icon${iconBusy ? " disabled" : ""}>${icon("app-window", 18)}프로그램 아이콘</button>` : ""}
+            <label class="dt-btn dt-btn--weak dt-btn--m">${icon("image", 18)}사진으로<input type="file" accept="image/*" id="ed-photo" hidden></label>
+          </div>
         </div>
         <div class="field">
           <span class="lbl">색</span>
@@ -114,6 +193,7 @@ export function openEditor(o) {
             `<label><input type="radio" name="ed-kind" value="${k}"${a.kind === k ? " checked" : ""}><span>${v}</span></label>`).join("")}</div></div>
           <div class="field"><label for="ed-target">${a.kind === "url" ? "주소" : "경로"}</label>
           <input id="ed-target" value="${esc(a.target.default ?? "")}" placeholder="${esc(OPEN_HINT[a.kind])}" autocomplete="off" spellcheck="false">
+          ${a.kind !== "url" && o.browse ? `<button type="button" class="dt-btn dt-btn--weak dt-btn--m" data-browse>${icon("folder-open", 18)}PC에서 고르기</button>` : ""}
           <p class="hint">${a.kind === "url" ? "모든 PC에서 같은 주소를 열어요." : "프로그램과 파일은 PC에서 처음 한 번 허락하면 열려요."}</p></div>
           ${a.kind !== "url" && others.length > 1 ? `<div class="field"><span class="lbl">PC마다 경로가 다르면</span>${others.map((p) => `
             <input data-pc="${esc(p.pcId)}" value="${esc(a.target[p.pcId] ?? "")}" placeholder="${esc(p.name)}에서만 쓸 경로" aria-label="${esc(p.name)} 경로" autocomplete="off" spellcheck="false">`).join("")}
@@ -218,6 +298,13 @@ export function openEditor(o) {
     const t = e.target.closest("button");
     if (!t) return;
     if (t.hasAttribute("data-close")) { e.preventDefault(); return d.close(); }
+    if (t.hasAttribute("data-browse")) { read(); return loadDir(PLACES.find(([k]) => k === "@desktop")[0]); }
+    if (t.hasAttribute("data-browse-close")) { browsing = null; return rerender(); }
+    if (t.dataset.place) return loadDir(t.dataset.place);
+    if (t.hasAttribute("data-up")) return loadDir(browsing.res.parent);
+    if (t.dataset.pick) return pick(browsing.res.items[+t.dataset.pick]);
+    if (t.hasAttribute("data-pick-here")) return pick({ k: "folder", p: browsing.res.dir, n: browsing.res.title });
+    if (t.hasAttribute("data-prog-icon")) { read(); return useProgramIcon(b.action.target.default, false); }
     if (t.hasAttribute("data-save")) {
       read();
       if (b.action.type === "folder" && !wasFolder) b.action.pageId = "pending";
@@ -233,6 +320,7 @@ export function openEditor(o) {
     if (t.dataset.icon) {
       read();
       b.icon = t.dataset.icon;
+      d.querySelector(".icon-preview")?.remove();
       d.querySelector("#ed-text").value = "";
       d.querySelectorAll("[data-icon]").forEach((x) => x.setAttribute("aria-pressed", String(x === t)));
       return;
@@ -265,8 +353,14 @@ export function openEditor(o) {
     }
   };
 
-  d.onchange = (e) => {
+  d.onchange = async (e) => {
     const t = e.target;
+    if (t.id === "ed-photo" && t.files?.[0]) {
+      read();
+      try { b.icon = await photoToIcon(t.files[0]); }
+      catch { const el = d.querySelector("#ed-msg"); el.textContent = "이 사진을 읽지 못했어요. 다른 사진을 골라 주세요"; el.hidden = false; return; }
+      return rerender();
+    }
     if (t.id === "ed-type") {
       read();
       const prevType = b.action.type;
@@ -301,7 +395,7 @@ export function openEditor(o) {
     setCombo(joinCombo(mods, key));
   };
 
-  d.onclose = () => { listening = null; o.onClose?.(); };
+  d.onclose = () => { listening = null; browsing = null; o.onClose?.(); };
   render();
   d.showModal();
   if (isNew) d.querySelector("#ed-label").focus();

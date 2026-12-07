@@ -2,7 +2,7 @@
 // 웹소켓 하나를 붙잡고 끊기면 1, 2, 4초 ... 30초 간격으로 다시 붙는다.
 // url()은 붙을 때마다 다시 부른다(직접 연결은 시각을 담아 서명하므로).
 export class Conn {
-  constructor({ url, onMessage, onState, WS = globalThis.WebSocket, setTimer = setTimeout, clearTimer = clearTimeout }) {
+  constructor({ url, onMessage, onState, WS = globalThis.WebSocket, setTimer = (f, ms) => setTimeout(f, ms), clearTimer = (t) => clearTimeout(t) }) {
     Object.assign(this, { url, onMessage, onState, WS, setTimer, clearTimer });
     this.ws = null;
     this.delay = 1000;

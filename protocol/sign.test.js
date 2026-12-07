@@ -29,7 +29,7 @@ test("base64url round trip", () => {
 });
 
 import { readFileSync } from "node:fs";
-import { signPress, signHello, signConfig } from "./sign.js";
+import { signPress, signHello, signConfig, signBrowse } from "./sign.js";
 
 const V = JSON.parse(readFileSync(new URL("./vectors.json", import.meta.url), "utf8"));
 
@@ -43,4 +43,8 @@ test("signHello vectors", () => {
 
 test("signConfig vectors", () => {
   for (const v of V.config) assert.equal(signConfig(V.secret, v.pcId, v.ts, v.data), v.sig);
+});
+
+test("signBrowse vectors", () => {
+  for (const v of V.browse) assert.equal(signBrowse(V.secret, v.pcId, v.ts, v.kind, v.arg), v.sig);
 });

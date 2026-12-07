@@ -30,5 +30,21 @@
       "data": "{\"a\":1}",
       "sig": "iafIYkA87CdYrK4b_flPuKhXPdFoGgrPxJCYGth4TNY"
     }
+  ],
+  "browse": [
+    {
+      "pcId": "pc_A1",
+      "ts": 1765000000000,
+      "kind": "list",
+      "arg": "@desktop",
+      "sig": "rcXyVU8pUfYoSPCj0YnKfMUhMB6d6z2y0zlWGGSOHB8"
+    },
+    {
+      "pcId": "pc_A1",
+      "ts": 1765000000000,
+      "kind": "icon",
+      "arg": "C:Users선생님Desktop한글.lnk",
+      "sig": "k3q8ZBhXGkQaV08z5LhlZGYRk9fD29-oRkEDSptR0hM"
+    }
   ]
 }

@@ -74,7 +74,7 @@ button { font: inherit; color: inherit; }
 .notice.warn .ic { color: var(--warning); }
 .notice .grow { flex: 1; min-width: 0; }
 
-.deck { flex: 1; min-height: 0; display: flex; padding: 0 var(--page-x); touch-action: pan-y; }
+.deck { flex: 1; min-height: 0; display: flex; padding: 0 var(--page-x); touch-action: pan-y; overflow-x: clip; }
 .grid {
   flex: 1; min-width: 0; min-height: 0;
   display: grid; gap: var(--sp-2);
@@ -280,3 +280,19 @@ button.list-row:active { background: var(--ctl-weak); }
 .dots { min-height: var(--touch); }
 .dots button { width: var(--touch); height: var(--touch); }
 .notice .dt-btn { height: var(--touch); }
+
+/* 그림 아이콘 (프로그램 아이콘, 사진) */
+.cell .ic.img { width: 2rem; height: 2rem; object-fit: contain; border-radius: var(--r-1, 4px); }
+.browse-list .ic.img { width: 1.5rem; height: 1.5rem; object-fit: contain; flex: none; }
+.icon-more { flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-2); }
+.icon-more .icon-preview { width: 2.75rem; height: 2.75rem; object-fit: contain; border-radius: var(--r-2, 8px); background: var(--bg-sunken, var(--bg)); padding: 4px; }
+.icon-more label.dt-btn { cursor: pointer; }
+
+/* 쪽 넘김 */
+@keyframes deck-in-next { from { opacity: 0; transform: translateX(24%); } to { opacity: 1; transform: none; } }
+@keyframes deck-in-prev { from { opacity: 0; transform: translateX(-24%); } to { opacity: 1; transform: none; } }
+@keyframes deck-in-fade { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: none; } }
+.grid.anim-next { animation: deck-in-next 240ms var(--ease-out, cubic-bezier(0.2, 0, 0, 1)); }
+.grid.anim-prev { animation: deck-in-prev 240ms var(--ease-out, cubic-bezier(0.2, 0, 0, 1)); }
+.grid.anim-fade { animation: deck-in-fade 200ms var(--ease-out, cubic-bezier(0.2, 0, 0, 1)); }
+@media (prefers-reduced-motion: reduce) { .grid.anim-next, .grid.anim-prev, .grid.anim-fade { animation: none; } }

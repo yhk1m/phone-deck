@@ -32,6 +32,9 @@ public static class Signer
         return Mac(secret, $"config|{pcId}|{ts}|{hex}");
     }
 
+    public static string Browse(string secret, string pcId, long ts, string kind, string arg) =>
+        Mac(secret, $"browse|{pcId}|{ts}|{kind}|{arg}");
+
     public static bool Equal(string a, string b) =>
         CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(a), Encoding.UTF8.GetBytes(b));
 

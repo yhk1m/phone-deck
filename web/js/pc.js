@@ -7,6 +7,9 @@ import { defaultConfig } from "./presets.js";
 import { Conn } from "./conn.js";
 import { icon } from "./icons.js";
 import { DeckView, esc, josa } from "./view.js";
+import { createBrowse } from "./browse.js";
+
+const browser = createBrowse({ send: (m) => conn?.send(m) ?? false, secretOf: () => state.pcSecret });
 import { openEditor, blankAction, TYPE_NAMES, typeIcon } from "./editor.js";
 
 const token = new URLSearchParams(location.hash.slice(1)).get("token") || sessionStorage.getItem("pd-token");
@@ -230,6 +233,7 @@ function startDeck() {
     },
     onState: (s) => { st.conn = s; if (s === "open") conn.send({ t: "hello" }); render(); },
     onMessage: (m) => {
+      if (browser.handle(m)) return;
       if (m.t === "config") {
         if (m.data == null) {
           if (!st.seeded) { st.seeded = true; save(D.normalize(defaultConfig())); }
@@ -287,6 +291,7 @@ function openEditorAt(index, button, isNew) {
     },
     onDelete: () => { if (save(D.removeButton(st.config, st.profileId, pg.id, index))) toast("버튼을 지웠어요"); },
     onOpenFolder: (pageId) => { st.stack.push(st.pageId); st.pageId = pageId; render(); },
+    browse: (kind, arg) => browser.request(state.pcId, kind, arg),
   });
 }
 
@@ -299,7 +304,7 @@ function render() {
   if (!st.config) return;
   $("#profiles").innerHTML = st.config.profiles.map((p) =>
     `<button class="dt-chip" data-profile="${p.id}" aria-pressed="${p.id === st.profileId}">${esc(p.name)}</button>`).join("");
-  view.render({ page: page(), editing: true, off: st.conn !== "open" });
+  view.render({ page: page(), editing: true, off: st.conn !== "open", index: D.mainPages(profile()).findIndex((p) => p.id === st.pageId) });
   $("#back").hidden = !st.stack.length;
   const pages = D.mainPages(profile());
   const cur = page();
@@ -307,7 +312,7 @@ function render() {
   if (st.stack.length) dots = `<span class="small muted">${esc(josa(cur.name || "폴더", "을/를"))} 고치고 있어요</span>`;
   else {
     dots = pages.map((p, i) => `<button data-page="${p.id}" aria-label="${i + 1}쪽" aria-current="${p.id === st.pageId}"></button>`).join("");
-    dots += `<button class="add-page" id="add-page">쪽 더하기</button>`;
+    dots += `<button class="add-page" id="add-page">쪽 추가</button>`;
     if (pages.length > 1 && cur.buttons.every((b) => !b)) dots += `<button class="add-page" id="del-page">이 쪽 지우기</button>`;
   }
   $("#dots").innerHTML = dots;

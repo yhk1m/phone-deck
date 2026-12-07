@@ -147,6 +147,7 @@ export function openTarget(action, pcId) {
 export function checkButton(b) {
   if (!b.label?.trim()) return "버튼 이름을 적어 주세요";
   if (b.label.length > 20) return "버튼 이름은 20자까지 쓸 수 있어요";
+  if (typeof b.icon === "string" && b.icon.length > 60000) return "아이콘 그림이 너무 커요. 다른 그림을 골라 주세요";
   const a = b.action;
   if (!a || !ACTION_TYPES.includes(a.type)) return "할 일을 골라 주세요";
   switch (a.type) {

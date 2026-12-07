@@ -22,7 +22,7 @@ public static class WsRead
                 yield break;
             }
             ms.Write(buf, 0, r.Count);
-            if (ms.Length > 300_000) yield break;
+            if (ms.Length > 2_000_000) yield break;
             if (!r.EndOfMessage) continue;
             if (r.MessageType == WebSocketMessageType.Text) yield return Encoding.UTF8.GetString(ms.ToArray());
             ms.SetLength(0);

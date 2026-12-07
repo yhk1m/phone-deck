@@ -21,6 +21,11 @@ export function signConfig(secret, pcId, ts, dataJson) {
   return mac(secret, `config|${pcId}|${ts}|${hex(sha256(utf8(dataJson)))}`);
 }
 
+/** PC 파일 목록(kind "list")이나 아이콘(kind "icon") 요청. 읽기만 하는 요청이라 시각만 본다 */
+export function signBrowse(secret, pcId, ts, kind, arg) {
+  return mac(secret, `browse|${pcId}|${ts}|${kind}|${arg}`);
+}
+
 export function newSecret() {
   return b64urlEncode(crypto.getRandomValues(new Uint8Array(32)));
 }
