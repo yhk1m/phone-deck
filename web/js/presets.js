@@ -12,7 +12,7 @@ const SETS = [
   {
     id: "p_basic", name: "기본", apps: [],
     buttons: [
-      hk("이전", "PageUp", "chevron-left"), hk("다음", "PageDown", "chevron-right"), hk("화면 검게", "B", "monitor-off"),
+      hk("이전", "Alt+Left", "chevron-left"), hk("다음", "Alt+Right", "chevron-right"), hk("화면 검게", "B", "monitor-off"),
       media("음량 낮추기", "volDown", "volume-1"), media("음량 높이기", "volUp", "volume-2"), media("음소거", "mute", "volume-x"),
       media("이전 곡", "prev", "skip-back"), media("재생, 정지", "playPause", "play"), media("다음 곡", "next", "skip-forward"),
       { label: "5분", icon: "timer", action: { type: "timer", seconds: 300 } },
