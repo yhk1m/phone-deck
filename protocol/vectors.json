@@ -1,0 +1,34 @@
+{
+  "secret": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+  "press": [
+    {
+      "pcId": "pc_A1",
+      "seq": 1,
+      "ts": 1765000000000,
+      "buttonId": "btn_1",
+      "sig": "Q6QGcMKzvyK8NQm6Eut14AhNIExgwsUesKvl4MZJzwo"
+    },
+    {
+      "pcId": "교실PC",
+      "seq": 42,
+      "ts": 1765000012345,
+      "buttonId": "btn_한글",
+      "sig": "wGfsX05Qc_rcywaNF0RYiBc7X4uC5AE16eKJoDEQqTc"
+    }
+  ],
+  "hello": [
+    {
+      "pcId": "pc_A1",
+      "ts": 1765000000000,
+      "sig": "PMc_hFCWjtotYVAN6vMQpNHVxBUh2ojhUfcQzgmHl20"
+    }
+  ],
+  "config": [
+    {
+      "pcId": "pc_A1",
+      "ts": 1765000000000,
+      "data": "{\"a\":1}",
+      "sig": "iafIYkA87CdYrK4b_flPuKhXPdFoGgrPxJCYGth4TNY"
+    }
+  ]
+}
