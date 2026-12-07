@@ -84,7 +84,9 @@ sealed class WindowsExecutor(Settings settings, Action saveSettings, Func<string
                     var key = target.Trim();
                     if (!settings.Allowed.Contains(key, StringComparer.OrdinalIgnoreCase))
                     {
-                        if (!await askAllow(button.Label, key)) return "not_allowed";
+                        // 대답이 없으면 60초 뒤 거절로 본다(그동안 다른 버튼이 멈추지 않게)
+                        var ask = askAllow(button.Label, key);
+                        if (await Task.WhenAny(ask, Task.Delay(60_000)) != ask || !ask.Result) return "not_allowed";
                         settings.Allowed.Add(key);
                         saveSettings();
                     }

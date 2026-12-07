@@ -3197,3 +3197,13 @@ Expected: `dist/PhoneDeck.exe` 하나(크기 기록). 앞의 `dotnet run`을 끈
 git add .gitignore agent/e2e
 git commit -m "test(agent): 폰 흉내 끝에서 끝까지 확인"
 ```
+
+---
+
+## 실행 중 바뀐 점 (2026-12-07)
+
+- `dotnet new winforms -f net10.0-windows`는 템플릿이 받지 않아 `-f` 없이 만들었다(기본값이 net10.0-windows).
+- System.Text.Json의 `FallBackToBaseType`은 쓰기에만 적용돼 모르는 종류("obs")를 읽으면 예외가 났다. `DeckAction`을 abstract로 바꾸고 `DeckActionConverter`(type 값으로 고르고 모르면 `UnknownAction`)를 `Json.Options.Converters`에 넣었다.
+- WinForms의 `Button`과 겹쳐 `WindowsExecutor.cs`에 `using Button = PhoneDeck.Core.Button;`을 더했다.
+- 허락 창에 대답이 없으면 엔진이 멈춰 다른 버튼도 기다리므로, 60초 뒤 `not_allowed`로 처리한다.
+- 확인 결과: 직접 연결 24~104ms, 중계 왕복 약 350ms, 단일 exe 52MB.
