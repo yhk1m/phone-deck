@@ -49,6 +49,10 @@ sealed class TrayApp : ApplicationContext
             ContextMenuStrip = new ContextMenuStrip(),
         };
         tray.ContextMenuStrip.Items.Add("연결과 편집 열기", null, (_, _) => OpenWindow());
+        tray.ContextMenuStrip.Items.Add("설정 파일 폴더 열기", null, (_, _) =>
+        {
+            try { System.Diagnostics.Process.Start("explorer.exe", dir); } catch { }
+        });
         tray.ContextMenuStrip.Items.Add("업데이트 확인", null, (_, _) => _ = CheckUpdateAsync(manual: true));
         tray.ContextMenuStrip.Items.Add($"버전 {Updater.Current}", null, null).Enabled = false;
         tray.ContextMenuStrip.Items.Add("끝내기", null, (_, _) => Quit());

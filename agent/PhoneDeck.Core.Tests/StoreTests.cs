@@ -45,6 +45,17 @@ public class StoreTests
     }
 
     [Fact]
+    public void Save_config_keeps_previous_as_backup()
+    {
+        var dir = TestUtil.TempDir();
+        var st = new Store(dir);
+        st.SaveConfig(new ConfigCache { Version = 1, Data = JsonNode.Parse("""{"a":1}""") });
+        st.SaveConfig(new ConfigCache { Version = 2, Data = JsonNode.Parse("""{"a":2}""") });
+        Assert.Contains("\"version\": 1", File.ReadAllText(Path.Combine(dir, "config.bak.json")), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(2, st.LoadConfig().Version);
+    }
+
+    [Fact]
     public void Broken_config_file_gives_empty()
     {
         var dir = TestUtil.TempDir();

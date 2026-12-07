@@ -87,7 +87,8 @@ public sealed class Engine
         try
         {
             RelayConnected = true;
-            if (cache.Dirty && cache.Data != null)
+            // 설정의 기준은 이 PC의 config.json: 중계에는 사본만 둔다
+            if (cache.Data != null)
                 ToRelay?.Invoke(new JsonObject { ["t"] = "config:put", ["data"] = cache.Data.DeepClone() }.ToJsonString());
             ToRelay?.Invoke("""{"t":"hello"}""");
             if (CurrentApp != "")

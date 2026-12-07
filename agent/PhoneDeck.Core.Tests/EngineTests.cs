@@ -161,6 +161,24 @@ public class EngineTests
     }
 
     [Fact]
+    public async Task Relay_connect_pushes_local_config_even_when_clean()
+    {
+        // PC 파일이 기준: 중계에 있던 옛 설정이 PC 설정을 덮지 않게 연결하자마자 올린다
+        var (e, _, _, c, relay, _, _) = Make();
+        c.Dirty = false;
+        await e.OnRelayConnectedAsync();
+        Assert.Equal(["config:put", "hello"], relay.Select(r => (string)J(r)["t"]!));
+    }
+
+    [Fact]
+    public async Task Relay_connect_without_local_config_takes_relay_copy()
+    {
+        var (e, _, _, _, relay, _, _) = Make(withConfig: false);
+        await e.OnRelayConnectedAsync();
+        Assert.Equal(["hello"], relay.Select(r => (string)J(r)["t"]!));
+    }
+
+    [Fact]
     public async Task App_change_goes_to_direct_and_relay_once()
     {
         var (e, _, _, _, relay, direct, _) = Make();

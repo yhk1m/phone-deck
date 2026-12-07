@@ -546,6 +546,8 @@ function resetTimer(b) {
 function saveConfig(c) {
   if (!c || st.conn !== "open") { toast("연결이 끊겨 저장하지 못했어요"); return false; }
   let ok;
+  // 설정은 PC 파일에 저장된다: PC가 꺼져 있으면 고친 내용이 다시 켤 때 덮이므로 막는다
+  if (MODE === "relay" && !st.pcs.some((p) => p.online)) { toast("PC가 꺼져 있어 저장하지 못했어요. PC에서 PhoneDeck을 켜 주세요"); return false; }
   if (MODE === "relay") ok = conn.send({ t: "config:put", data: c });
   else {
     const pcId = Object.keys(store.pcs)[0];

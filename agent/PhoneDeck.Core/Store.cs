@@ -50,7 +50,16 @@ public sealed class Store
 
     public ConfigCache LoadConfig() => Read<ConfigCache>("config.json") ?? new ConfigCache();
 
-    public void SaveConfig(ConfigCache c) => Write("config.json", c);
+    /// 덮기 전 설정은 config.bak.json으로 하나 남긴다
+    public void SaveConfig(ConfigCache c)
+    {
+        lock (gate)
+        {
+            var p = Path.Combine(dir, "config.json");
+            if (File.Exists(p)) File.Copy(p, Path.Combine(dir, "config.bak.json"), true);
+        }
+        Write("config.json", c);
+    }
 
     T? Read<T>(string name) where T : class
     {
