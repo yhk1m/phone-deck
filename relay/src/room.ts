@@ -125,10 +125,45 @@ export class UserRoom extends DurableObject<Env> {
     await this.handle(ws, att, m);
   }
 
+  protected toPhones(msg: unknown) {
+    const s = JSON.stringify(msg);
+    for (const w of this.ctx.getWebSockets("phone")) {
+      try { w.send(s); } catch {}
+    }
+  }
+
   protected async handle(ws: WebSocket, att: Attachment, m: any): Promise<void> {
-    if (m.t === "hello") {
-      ws.send(JSON.stringify({ t: "pcs", list: this.pcsNow() }));
-      ws.send(this.configMsg());
+    switch (m.t) {
+      case "hello":
+        ws.send(JSON.stringify({ t: "pcs", list: this.pcsNow() }));
+        ws.send(this.configMsg());
+        return;
+      case "press": {
+        if (att.role !== "phone" || typeof m.pcId !== "string") return;
+        const targets = this.ctx.getWebSockets(`pc:${m.pcId}`);
+        if (!targets.length) {
+          ws.send(JSON.stringify({ t: "result", pcId: m.pcId, seq: m.seq, ok: false, reason: "pc_offline" }));
+          return;
+        }
+        const out = JSON.stringify({ t: "press", pcId: m.pcId, seq: m.seq, ts: m.ts, buttonId: m.buttonId, sig: m.sig });
+        for (const t of targets) {
+          try { t.send(out); } catch {}
+        }
+        return;
+      }
+      case "result":
+        if (att.role !== "pc") return;
+        this.toPhones({
+          t: "result", pcId: att.pcId, seq: m.seq, ok: !!m.ok,
+          ...(typeof m.reason === "string" ? { reason: m.reason.slice(0, 40) } : {}),
+        });
+        return;
+      case "app":
+        if (att.role !== "pc") return;
+        att.app = String(m.app ?? "").slice(0, 100);
+        ws.serializeAttachment(att);
+        this.toPhones({ t: "app", pcId: att.pcId, app: att.app });
+        return;
     }
   }
 
