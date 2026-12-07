@@ -9,6 +9,8 @@ export class Conn {
     this.timer = null;
     this.stopped = true;
     this.state = "idle";
+    this.lastIn = 0;
+    this.probeTimer = null;
   }
 
   setState(st) {
@@ -32,13 +34,37 @@ export class Conn {
     this.setState("idle");
   }
 
-  /** 화면이 다시 보일 때: 끊겨 있으면 기다리지 않고 바로 */
+  /** 끊겨 있으면 기다리지 않고 바로 새로 붙는다 (붙는 중에 멈춰 버린 소켓도 버린다) */
   wake() {
     if (this.stopped || this.state === "open") return;
+    this.reconnect();
+  }
+
+  /**
+   * 살아 있는지 확인한다. 폰을 잠갔다 켜면 소켓이 "열림"인 채로 죽어 있을 수 있어서,
+   * probe를 보내고 ms 안에 아무 답이 없으면 버리고 새로 붙는다.
+   */
+  check(probe, ms = 3000) {
+    if (this.stopped) return;
+    if (this.state !== "open" || !this.ws) return this.wake();
+    const sent = Date.now();
+    if (!this.send(probe)) return this.reconnect();
+    this.clearTimer(this.probeTimer);
+    this.probeTimer = this.setTimer(() => {
+      this.probeTimer = null;
+      if (!this.stopped && this.lastIn < sent) this.reconnect();
+    }, ms);
+  }
+
+  reconnect() {
+    if (this.stopped) return;
     this.clearTimer(this.timer);
     this.timer = null;
     this.delay = 1000;
-    if (!this.ws) this.open();
+    const ws = this.ws;
+    this.ws = null;
+    if (ws) try { ws.close(); } catch {}
+    this.open();
   }
 
   open() {
@@ -53,6 +79,7 @@ export class Conn {
     };
     ws.onmessage = (e) => {
       if (this.ws !== ws) return;
+      this.lastIn = Date.now();
       let m;
       try { m = JSON.parse(e.data); } catch { return; }
       if (m && typeof m === "object") this.onMessage?.(m);

@@ -109,6 +109,7 @@ public sealed class LocalServer : IDisposable
         using var ws = WebSocket.CreateFromStream(stream, new WebSocketCreationOptions
         {
             IsServer = true, KeepAliveInterval = TimeSpan.FromSeconds(20),
+            KeepAliveTimeout = TimeSpan.FromSeconds(15), // 잠긴 폰처럼 답 없는 연결은 끊어 정리
         });
         var sendLock = new SemaphoreSlim(1, 1);
         phones[ws] = sendLock;

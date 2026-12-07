@@ -19,8 +19,14 @@ sealed class TrayApp : ApplicationContext
 
     static long Now() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
-    public TrayApp()
+    readonly bool afterUpdate;
+    readonly System.Windows.Forms.Timer updateTimer = new() { Interval = 6 * 60 * 60 * 1000 };
+    Updater.Release? askedFor;
+    bool updating;
+
+    public TrayApp(bool afterUpdate = false)
     {
+        this.afterUpdate = afterUpdate;
         ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PhoneDeck");
         store = new Store(dir);
@@ -42,6 +48,8 @@ sealed class TrayApp : ApplicationContext
             ContextMenuStrip = new ContextMenuStrip(),
         };
         tray.ContextMenuStrip.Items.Add("연결과 편집 열기", null, (_, _) => OpenWindow());
+        tray.ContextMenuStrip.Items.Add("업데이트 확인", null, (_, _) => _ = CheckUpdateAsync(manual: true));
+        tray.ContextMenuStrip.Items.Add($"버전 {Updater.Current}", null, null).Enabled = false;
         tray.ContextMenuStrip.Items.Add("끝내기", null, (_, _) => Quit());
         tray.DoubleClick += (_, _) => OpenWindow();
 
@@ -68,7 +76,13 @@ sealed class TrayApp : ApplicationContext
         ThreadPool.RegisterWaitForSingleObject(openSignal, (_, _) => ui.Post(_ => OpenWindow(), null), null, -1, false);
         Shortcut.EnsureStartMenu();
         OpenWindow();
-        tray.ShowBalloonTip(4000, "PhoneDeck이 켜졌어요", "창을 닫아도 여기 작업 표시줄 아이콘에 남아 있어요. 다시 열려면 아이콘을 두 번 눌러요.", ToolTipIcon.Info);
+        if (afterUpdate)
+            tray.ShowBalloonTip(4000, $"PhoneDeck {Updater.Current}으로 업데이트했어요", "폰 연결은 그대로 이어져요.", ToolTipIcon.Info);
+        else
+            tray.ShowBalloonTip(4000, "PhoneDeck이 켜졌어요", "창을 닫아도 여기 작업 표시줄 아이콘에 남아 있어요. 다시 열려면 아이콘을 두 번 눌러요.", ToolTipIcon.Info);
+        updateTimer.Tick += (_, _) => _ = CheckUpdateAsync(manual: false);
+        updateTimer.Start();
+        _ = Task.Delay(5000).ContinueWith(_ => ui.Post(_ => _ = CheckUpdateAsync(manual: false), null));
     }
 
     void UpdateTrayText() => ui.Post(_ =>
@@ -97,8 +111,43 @@ sealed class TrayApp : ApplicationContext
         return tcs.Task;
     }
 
+    async Task CheckUpdateAsync(bool manual)
+    {
+        if (updating) return;
+        updating = true;
+        try
+        {
+            var rel = await Updater.CheckAsync();
+            if (rel == null)
+            {
+                if (manual) MessageBox.Show($"지금 버전 {Updater.Current}이 가장 새 버전이에요.", "PhoneDeck", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            // 자동 확인에서는 한 번 "나중에"를 고른 버전을 다시 묻지 않는다
+            if (!manual && askedFor?.Version == rel.Version) return;
+            askedFor = rel;
+            var notes = rel.Notes.Length > 600 ? rel.Notes[..600] + "..." : rel.Notes;
+            var r = MessageBox.Show(
+                $"새 버전 {rel.Version}이 나왔어요. 지금 버전은 {Updater.Current}이에요.\n\n{notes}\n\n지금 업데이트할까요? 받는 데 몇 초 걸리고, 끝나면 저절로 다시 켜져요.",
+                "PhoneDeck 업데이트", MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1,
+                MessageBoxOptions.DefaultDesktopOnly);
+            if (r != DialogResult.Yes) return;
+            tray.Text = "PhoneDeck: 업데이트 받는 중";
+            if (await Updater.InstallAsync(rel)) Quit();
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex);
+            MessageBox.Show($"업데이트하지 못했어요. 지금 버전을 그대로 쓸 수 있어요.\n\n{ex.Message}\n\nGitHub에서 직접 받아도 돼요.\nhttps://github.com/yhk1m/phone-deck/releases/latest",
+                "PhoneDeck", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            UpdateTrayText();
+        }
+        finally { updating = false; }
+    }
+
     void Quit()
     {
+        updateTimer.Stop();
         watcher.Dispose();
         relay.Dispose();
         server?.Dispose();

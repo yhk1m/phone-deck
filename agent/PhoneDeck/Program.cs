@@ -5,9 +5,14 @@ static class Program
     public const string OpenSignalName = "PhoneDeck.Agent.OpenWindow";
 
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
         using var mutex = new Mutex(true, "PhoneDeck.Agent.SingleInstance", out var first);
+        if (!first && args.Contains(Updater.AfterUpdateArg))
+        {
+            // 업데이트로 켜졌으면 옛 프로그램이 끝나기를 기다린다
+            try { first = mutex.WaitOne(TimeSpan.FromSeconds(20)); } catch (AbandonedMutexException) { first = true; }
+        }
         if (!first)
         {
             // 이미 켜져 있으면 그쪽 창을 열게 하고 끝낸다
@@ -19,9 +24,10 @@ static class Program
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Crash(e.ExceptionObject as Exception, fatal: true);
         TaskScheduler.UnobservedTaskException += (_, e) => { CrashLog.Write(e.Exception); e.SetObserved(); };
         ApplicationConfiguration.Initialize();
+        Updater.CleanUp();
         try
         {
-            Application.Run(new TrayApp());
+            Application.Run(new TrayApp(args.Contains(Updater.AfterUpdateArg)));
         }
         catch (Exception ex)
         {

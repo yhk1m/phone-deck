@@ -73,3 +73,25 @@ test("연결 정보를 홈 화면 앱으로 옮긴다", () => {
   assert.equal(b.lastPc, "pc_abcdef");
   assert.equal(b.importCreds(code), false); // 이미 있으면 덮지 않음
 });
+
+test("잠금 뒤 죽은 소켓: 확인에 답이 없으면 버리고 새로 붙는다", () => {
+  const made = [];
+  class FakeWS { constructor() { made.push(this); } send() {} close() { this.closed = true; } }
+  const pending = [];
+  const c = new Conn({ url: () => "ws://x", WS: FakeWS, setTimer: (fn) => { pending.push(fn); return fn; }, clearTimer: () => {} });
+  c.start();
+  made[0].onopen();
+  c.check({ t: "hello" });
+  pending.pop()(); // 3초 지나도 답 없음
+  assert.equal(made.length, 2);
+  assert.ok(made[0].closed);
+  made[1].onopen();
+  c.check({ t: "hello" });
+  made[1].onmessage({ data: '{"t":"pcs"}' }); // 답이 왔다
+  pending.pop()();
+  assert.equal(made.length, 2);
+  // 붙는 중에 멈춘 소켓도 깨우면 새로
+  c.stop(); c.start();
+  c.wake();
+  assert.equal(made.length, 4);
+});

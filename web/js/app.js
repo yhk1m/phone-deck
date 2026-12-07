@@ -260,11 +260,13 @@ function startDeck() {
       return saveConfig(c);
     }
   };
-  addEventListener("visibilitychange", () => {
-    if (document.visibilityState !== "visible" || !conn) return;
-    if (st.conn === "open") conn.send({ t: "hello" });
-    else conn.wake();
-  });
+  // 폰을 잠갔다 켜거나 다른 앱에 다녀오면 연결이 조용히 죽어 있을 수 있다: 확인하고 없으면 새로 붙는다
+  const recheck = () => { if (document.visibilityState === "visible" && conn) conn.check({ t: "hello" }); };
+  addEventListener("visibilitychange", recheck);
+  addEventListener("pageshow", recheck);
+  addEventListener("online", recheck);
+  addEventListener("focus", recheck);
+  setInterval(recheck, 30000);
   connect();
   render();
   if (st.showRecovery) { st.showRecovery = false; showRecoveryCode(true); }
