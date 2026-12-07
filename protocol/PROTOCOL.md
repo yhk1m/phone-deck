@@ -40,7 +40,7 @@
 | pc:remove | 폰 → 서버 | `pcId` |
 | pc:rename | 폰 → 서버 | `pcId, name` |
 
-- `reason` 값: `pc_offline`, `bad_sig`, `expired`, `replay`, `unknown_button`, `not_set_for_pc`, `not_allowed`, `app_not_found`, `obs_offline`, `elevated_target`, `failed`
+- `reason` 값: `pc_offline`, `bad_sig`, `expired`, `replay`, `unknown_button`, `not_set_for_pc`, `not_allowed`, `app_not_found`, `elevated_target`, `failed`
 - 설정 충돌은 나중에 온 것이 이긴다. 서버는 받을 때마다 version을 1 올리고 모두에게 `config`를 보낸다.
 - PC가 지워지면 서버가 그 PC 연결을 코드 4001로 닫는다. 같은 PC가 다시 붙으면 예전 연결을 4000으로 닫는다.
 
@@ -78,7 +78,6 @@
   - `{type:"open", kind:"program"|"folder"|"file"|"url", target:{default?:string, [pcId]:string}}`
   - `{type:"media", op:"volUp"|"volDown"|"mute"|"playPause"|"next"|"prev"}`
   - `{type:"appVolume", app:"chrome.exe", delta:-10}` (delta는 -100~100, 0이면 음소거 토글)
-  - `{type:"obs", op:"scene"|"recordToggle"|"streamToggle"|"inputMuteToggle", arg?:string}`
   - `{type:"folder", pageId}` 폰에서만 처리 (하위 페이지로)
   - `{type:"timer", seconds}` 폰에서만 처리
 - PC는 버튼 id로 action을 찾는다. press에 action을 싣지 않는다.
