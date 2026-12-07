@@ -164,6 +164,28 @@ export class UserRoom extends DurableObject<Env> {
         ws.serializeAttachment(att);
         this.toPhones({ t: "app", pcId: att.pcId, app: att.app });
         return;
+      case "config:put": {
+        if (!m.data || typeof m.data !== "object") return;
+        const json = JSON.stringify(m.data);
+        if (json.length > 256_000) return;
+        const version = Number(this.getMeta("configVersion") ?? "0") + 1;
+        this.setMeta("config", json);
+        this.setMeta("configVersion", String(version));
+        const out = this.configMsg();
+        for (const w of this.ctx.getWebSockets()) {
+          try { w.send(out); } catch {}
+        }
+        return;
+      }
+      case "pc:rename":
+        if (att.role !== "phone" || typeof m.pcId !== "string" || typeof m.name !== "string") return;
+        this.sql.exec("UPDATE pcs SET name = ? WHERE pc_id = ?", m.name.trim().slice(0, 60) || "PC", m.pcId);
+        this.broadcastPcs();
+        return;
+      case "pc:remove":
+        if (att.role !== "phone" || typeof m.pcId !== "string") return;
+        await this.removePc(m.pcId);
+        return;
     }
   }
 

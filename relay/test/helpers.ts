@@ -33,7 +33,7 @@ export async function pairNew(pcName = "집 PC", user?: { userId: string; userKe
 
 export async function connect(qs: Record<string, string>) {
   const res = await SELF.fetch(`${BASE}/ws?${new URLSearchParams(qs)}`, { headers: { Upgrade: "websocket" } });
-  if (res.status !== 101) return { status: res.status } as const;
+  if (res.status !== 101) return { ok: false as const, status: res.status };
   const ws = res.webSocket!;
   ws.accept();
   const inbox: any[] = [];
@@ -41,7 +41,8 @@ export async function connect(qs: Record<string, string>) {
   ws.addEventListener("message", (e) => inbox.push(JSON.parse(e.data as string)));
   ws.addEventListener("close", (e) => { closed = { code: e.code }; });
   return {
-    status: 101 as const,
+    ok: true as const,
+    status: 101,
     ws,
     send: (m: unknown) => ws.send(JSON.stringify(m)),
     closed: () => closed,
@@ -61,16 +62,16 @@ export async function connect(qs: Record<string, string>) {
   };
 }
 
-export type Conn = Extract<Awaited<ReturnType<typeof connect>>, { status: 101 }>;
+export type Conn = Extract<Awaited<ReturnType<typeof connect>>, { ok: true }>;
 
 export async function phone(u: { userId: string; userKey: string }): Promise<Conn> {
   const c = await connect({ role: "phone", user: u.userId, key: u.userKey });
-  if (c.status !== 101) throw new Error("phone connect " + c.status);
+  if (!c.ok) throw new Error("phone connect " + c.status);
   return c;
 }
 
 export async function pc(u: { userId: string; pcId: string; pcToken: string }): Promise<Conn> {
   const c = await connect({ role: "pc", user: u.userId, pc: u.pcId, token: u.pcToken });
-  if (c.status !== 101) throw new Error("pc connect " + c.status);
+  if (!c.ok) throw new Error("pc connect " + c.status);
   return c;
 }
