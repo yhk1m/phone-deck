@@ -9,7 +9,7 @@ public sealed class Settings
     public string PcSecret { get; set; } = "";
     public string PcName { get; set; } = "";
     public string RelayUrl { get; set; } = "https://phone-deck-relay.phone-deck-relay.workers.dev";
-    public string WebUrl { get; set; } = "https://phone-deck.pages.dev"; // deck.bgnl.kr 은 가비아 CNAME 뒤
+    public string WebUrl { get; set; } = "https://deck.bgnl.kr"; // Cloudflare Pages phone-deck, 가비아 CNAME
     public string? UserId { get; set; }
     public string? PcToken { get; set; }
     public int Port { get; set; } = 8765;
