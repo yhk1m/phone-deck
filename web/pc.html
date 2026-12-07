@@ -1,14 +1,84 @@
 <!doctype html>
-<html lang="ko"><meta charset="utf-8"><title>phone-deck PC</title>
+<!-- © 2026 김용현 -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f1f3f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121418" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/controls.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/pc.css">
+<title>PhoneDeck</title>
+</head>
 <body>
-<p>임시 PC 화면 (계획 3에서 교체)</p>
-<button id="pair">중계 짝짓기 시작</button>
-<pre id="out"></pre>
-<script>
-  const token = new URLSearchParams(location.hash.slice(1)).get("token");
-  const api = (p, m = "GET") => fetch(p, { method: m, headers: { "X-Local-Token": token } }).then((r) => r.json());
-  const show = (s) => (document.getElementById("out").textContent = JSON.stringify(s, null, 2));
-  document.getElementById("pair").onclick = () => api("/api/local/pair/start", "POST").then(show);
-  setInterval(() => api("/api/local/state").then(show), 1500);
-</script>
-</body></html>
+<header class="pc-bar">
+  <span class="logo">PhoneDeck</span>
+  <button class="pc-title" id="rename" aria-label="PC 이름 바꾸기"><span id="pc-name">이 PC</span><span class="muted small">이름 바꾸기</span></button>
+  <div class="grow"></div>
+  <div class="dt-seg" role="tablist" aria-label="화면">
+    <button role="tab" id="tab-conn" aria-selected="true" aria-controls="conn">연결 방식</button>
+    <button role="tab" id="tab-deck" aria-selected="false" aria-controls="deck">버튼 편집</button>
+  </div>
+</header>
+
+<main id="conn" class="pc-page" role="tabpanel" aria-labelledby="tab-conn">
+  <p class="lead">폰에서 쓸 연결 방식의 QR을 폰 카메라로 찍어 열어요. 열린 페이지를 사파리 공유에서 홈 화면에 추가하면, 방식마다 아이콘이 하나씩 생겨요.</p>
+
+  <section class="card" aria-labelledby="h-relay">
+    <div class="card-text">
+      <h2 id="h-relay">인터넷으로 연결</h2>
+      <p>폰과 PC가 다른 곳에 있어도 돼요. 누르고 반응하기까지 약 0.3초 걸려요.</p>
+      <p class="state" id="relay-state"></p>
+      <div class="row" id="relay-actions"></div>
+    </div>
+    <div class="card-qr" id="relay-qr"></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-wifi">
+    <div class="card-text">
+      <h2 id="h-wifi">와이파이로 바로 연결</h2>
+      <p>폰과 PC가 같은 와이파이에 있을 때 가장 빨라요. 인터넷 서버를 거치지 않아요.</p>
+      <p class="state" id="wifi-state"></p>
+    </div>
+    <div class="card-qr" id="wifi-qr"></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-usb">
+    <div class="card-text">
+      <h2 id="h-usb">케이블로 연결</h2>
+      <p>아이폰을 USB 케이블로 PC에 꽂아 써요. 와이파이가 없는 교실에서도 돼요.</p>
+      <div id="usb-state"></div>
+    </div>
+    <div class="card-qr" id="usb-qr"></div>
+  </section>
+</main>
+
+<main id="deck" class="pc-page pc-deck" role="tabpanel" aria-labelledby="tab-deck" hidden>
+  <aside class="palette" aria-labelledby="h-pal">
+    <h2 id="h-pal">버튼 더하기</h2>
+    <p class="muted small">빈칸으로 끌어 놓거나 눌러서 첫 빈칸에 더해요.</p>
+    <ul class="list" id="palette"></ul>
+  </aside>
+  <section class="deck-area" aria-label="버튼">
+    <div class="deck-top">
+      <nav class="chips scroll-x" id="profiles" aria-label="프로필"></nav>
+    </div>
+    <div class="notice" id="deck-notice" hidden></div>
+    <div class="deck-frame">
+      <button class="icon-btn" id="back" hidden>뒤로</button>
+      <div class="grid editing" id="grid" role="group" aria-label="버튼 칸"></div>
+    </div>
+    <div class="dots" id="dots"></div>
+    <p class="muted small center">버튼을 누르면 고치고, 끌면 자리를 바꿔요. 폰에도 바로 바뀌어요.</p>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script type="module" src="js/pc.js"></script>
+</body>
+</html>

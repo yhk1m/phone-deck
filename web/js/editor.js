@@ -53,7 +53,7 @@ function dialog() {
 export function openEditor(o) {
   const d = dialog();
   const isNew = !o.button;
-  const b = structuredClone(o.button ?? { id: uid("b"), label: "", icon: "keyboard", action: blankAction("hotkey") });
+  const b = structuredClone(o.button ?? o.initial ?? { id: uid("b"), label: "", icon: "keyboard", action: blankAction("hotkey") });
   const wasFolder = o.button?.action?.type === "folder";
   let listening = null; // 키를 듣고 있는 칸
 
@@ -128,7 +128,7 @@ export function openEditor(o) {
           <div class="field"><span class="lbl">바꿀 양</span><div class="dt-seg" role="radiogroup">${[[-10, "10 낮추기"], [10, "10 높이기"], [0, "음소거"]].map(([v, t]) =>
             `<label><input type="radio" name="ed-delta" value="${v}"${a.delta === v ? " checked" : ""}><span>${t}</span></label>`).join("")}</div></div>`;
       case "folder":
-        return `<p class="hint field">${wasFolder ? "누르면 폴더 안 페이지로 가요. 폴더 안 버튼은 폴더에 들어가서 고쳐요." : "저장하면 빈 폴더 페이지가 생겨요. 누르면 그 페이지로 가요."}</p>`;
+        return `<div class="field"><p class="hint">${wasFolder ? "누르면 폴더 안 페이지로 가요." : "저장하면 빈 폴더 페이지가 생겨요. 누르면 그 페이지로 가요."}</p>${wasFolder && o.onOpenFolder ? `<button type="button" class="dt-btn dt-btn--brand-weak" data-open-folder>폴더 안 버튼 고치기</button>` : ""}</div>`;
       case "timer": {
         const m = Math.floor(a.seconds / 60), s = a.seconds % 60;
         return `<div class="field"><span class="lbl">시간</span><div class="row">
@@ -229,6 +229,7 @@ export function openEditor(o) {
       return o.onSave(b, { makeFolder });
     }
     if (t.hasAttribute("data-del")) { d.close(); return o.onDelete?.(); }
+    if (t.hasAttribute("data-open-folder")) { d.close(); return o.onOpenFolder(b.action.pageId); }
     if (t.dataset.icon) {
       read();
       b.icon = t.dataset.icon;

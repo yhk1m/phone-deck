@@ -27,7 +27,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="..\..\web\**\*" LogicalName="web/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\web\**\*" Exclude="..\..\web\test\**;..\..\web\tools\**;..\..\web\node_modules\**;..\..\web\*.mjs;..\..\web\package.json;..\..\web\_*" LogicalName="web/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\protocol\*.js" Exclude="..\..\protocol\*.test.js" LogicalName="web/protocol/%(Filename)%(Extension)" />
   </ItemGroup>
 

@@ -502,6 +502,7 @@ function openEdit(index) {
     onDelete: () => {
       if (saveConfig(D.removeButton(st.config, st.profileId, pg.id, index))) toast("버튼을 지웠어요");
     },
+    onOpenFolder: (pageId) => { st.stack.push(st.pageId); st.pageId = pageId; render(); },
   });
 }
 

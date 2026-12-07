@@ -21,6 +21,7 @@ public sealed class LocalApi(Settings settings, Action saveSettings, PairingClie
         {
             ["pcId"] = settings.PcId,
             ["pcName"] = settings.PcName,
+            ["pcSecret"] = settings.PcSecret, // PC 창이 127.0.0.1 직접 연결로 편집할 때 쓴다
             ["port"] = settings.Port,
             ["relay"] = new JsonObject
             {
