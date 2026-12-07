@@ -7,6 +7,10 @@ namespace PhoneDeck.Core;
 public sealed class LocalApi(Settings settings, Action saveSettings, PairingClient pairing,
     Func<bool> relayConnected, Action relayChanged, Func<List<LocalAddress>>? addresses = null, Func<bool>? usbGateway = null)
 {
+    /// PC 창의 "업데이트 확인" (트레이 앱이 채운다)
+    public Action? CheckUpdate { get; set; }
+    public string Version { get; set; } = "";
+
     readonly Func<List<LocalAddress>> addresses = addresses ?? NetAddresses.List;
     readonly Func<bool> usbGateway = usbGateway ?? NetAddresses.UsbHasGateway;
 
@@ -23,6 +27,7 @@ public sealed class LocalApi(Settings settings, Action saveSettings, PairingClie
             ["pcName"] = settings.PcName,
             ["pcSecret"] = settings.PcSecret, // PC 창이 127.0.0.1 직접 연결로 편집할 때 쓴다
             ["port"] = settings.Port,
+            ["version"] = Version,
             ["relay"] = new JsonObject
             {
                 ["url"] = settings.RelayUrl, ["paired"] = settings.UserId != null, ["connected"] = relayConnected(),
@@ -61,6 +66,9 @@ public sealed class LocalApi(Settings settings, Action saveSettings, PairingClie
                     saveSettings();
                     return (200, StateJson());
                 }
+                case ("POST", "/api/local/update/check"):
+                    CheckUpdate?.Invoke();
+                    return (200, StateJson());
                 case ("POST", "/api/local/relay/forget"):
                     settings.UserId = null;
                     settings.PcToken = null;

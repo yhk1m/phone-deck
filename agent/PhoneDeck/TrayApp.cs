@@ -38,7 +38,8 @@ sealed class TrayApp : ApplicationContext
         engine = new Engine(settings, cache, () => store.SaveConfig(cache), exec, Now);
         relay = new RelayClient(settings, engine, SaveSettings);
         var pairing = new PairingClient(settings, SaveSettings, relay.Restart);
-        var api = new LocalApi(settings, SaveSettings, pairing, () => relay.Connected, relay.Restart);
+        var api = new LocalApi(settings, SaveSettings, pairing, () => relay.Connected, relay.Restart) { Version = Updater.Current.ToString() };
+        api.CheckUpdate = () => ui.Post(_ => _ = CheckUpdateAsync(manual: true), null);
 
         tray = new NotifyIcon
         {

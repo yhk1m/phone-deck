@@ -59,3 +59,5 @@ body { display: flex; flex-direction: column; height: 100dvh; }
 .center { text-align: center; margin: 0; }
 .cell:hover:not(.empty) { filter: brightness(0.97); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .cell:hover:not(.empty) { filter: brightness(1.15); } }
+
+.pc-ver { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 0; height: auto; min-height: var(--touch); line-height: 1.2; font-variant-numeric: tabular-nums; }

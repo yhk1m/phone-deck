@@ -86,6 +86,7 @@ async function refresh() {
 function renderConn() {
   const s = state;
   $("#pc-name").textContent = s.pcName;
+  $("#ver-text").textContent = s.version ? `버전 ${s.version}` : "";
 
   // 인터넷
   const p = s.pairing;
@@ -133,6 +134,7 @@ document.addEventListener("click", async (e) => {
     if (t.id === "pair-cancel") { lastPairState = null; state.pairing = null; renderConn(); }
     if (t.id === "forget") forgetSheet();
     if (t.id === "rename") renameSheet();
+    if (t.id === "ver") { api("/api/local/update/check", "POST").catch(() => {}); toast("새 버전이 있는지 확인하고 있어요"); }
   } catch (err) {
     t.disabled = false;
     toast(err.code === "relay_unreachable" ? "인터넷 서버에 닿지 못했어요. 인터넷 연결을 확인해 주세요" : "하지 못했어요. 다시 해 주세요");
