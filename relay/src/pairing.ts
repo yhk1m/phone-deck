@@ -16,12 +16,13 @@ interface Rec {
   code: string;
   pcName: string;
   pcSecret: string;
+  pcId: string | null;
   expiresAt: number;
   result: PairResult | null;
 }
 
 export type PeekResult =
-  | { ok: true; pairId: string; pcName: string; pcSecret: string }
+  | { ok: true; pairId: string; pcName: string; pcSecret: string; pcId: string | null }
   | { ok: false; reason: "not_found" | "throttled" };
 
 export type StatusResult = { state: "waiting" } | { state: "expired" } | ({ state: "done" } & PairResult);
@@ -30,7 +31,7 @@ export class Pairing extends DurableObject<Env> {
   private fails: number[] = [];
 
   /** startedAt은 테스트에서 만료를 흉내 낼 때만 넘긴다 */
-  async start(pcName: string, pcSecret: string, startedAt = Date.now()) {
+  async start(pcName: string, pcSecret: string, opts: { pcId?: string; startedAt?: number } = {}) {
     let code: string;
     do code = sixDigits();
     while (await this.liveByCode(code, Date.now()));
@@ -39,7 +40,8 @@ export class Pairing extends DurableObject<Env> {
       code,
       pcName: pcName.slice(0, 60),
       pcSecret,
-      expiresAt: startedAt + TTL,
+      pcId: opts.pcId ?? null,
+      expiresAt: (opts.startedAt ?? Date.now()) + TTL,
       result: null,
     };
     await this.ctx.storage.put(`p:${rec.pairId}`, rec);
@@ -68,7 +70,7 @@ export class Pairing extends DurableObject<Env> {
       if (!rec) this.fails.push(now);
     }
     if (!rec) return { ok: false, reason: "not_found" };
-    return { ok: true, pairId: rec.pairId, pcName: rec.pcName, pcSecret: rec.pcSecret };
+    return { ok: true, pairId: rec.pairId, pcName: rec.pcName, pcSecret: rec.pcSecret, pcId: rec.pcId ?? null };
   }
 
   async complete(pairId: string, result: PairResult): Promise<boolean> {

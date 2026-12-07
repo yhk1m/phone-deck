@@ -46,4 +46,24 @@ describe("짝짓기 API", () => {
     expect(res.status).toBe(204);
     expect(res.headers.get("access-control-allow-origin")).toBe("*");
   });
+
+  it("PC가 정한 pcId를 쓰고, 같은 pcId로 다시 짝지으면 옛 토큰은 401", async () => {
+    const { connect } = await import("./helpers");
+    const s1 = await post("/api/pair/start", { pcName: "A", pcSecret: "s", pcId: "pc_fixed0001" });
+    const c1 = await post("/api/pair/claim", { pairId: s1.body.pairId });
+    expect(c1.body.pcId).toBe("pc_fixed0001");
+    const t1 = (await get("/api/pair/status?pairId=" + s1.body.pairId)).body.pcToken;
+
+    const s2 = await post("/api/pair/start", { pcName: "A2", pcSecret: "s2", pcId: "pc_fixed0001" });
+    const c2 = await post("/api/pair/claim", { pairId: s2.body.pairId, userId: c1.body.userId, userKey: c1.body.userKey });
+    expect(c2.body.pcId).toBe("pc_fixed0001");
+    const t2 = (await get("/api/pair/status?pairId=" + s2.body.pairId)).body.pcToken;
+
+    expect((await connect({ role: "pc", user: c1.body.userId, pc: "pc_fixed0001", token: t1 })).status).toBe(401);
+    expect((await connect({ role: "pc", user: c1.body.userId, pc: "pc_fixed0001", token: t2 })).status).toBe(101);
+  });
+
+  it("pcId 형식이 틀리면 400", async () => {
+    expect((await post("/api/pair/start", { pcName: "A", pcSecret: "s", pcId: "bad id" })).status).toBe(400);
+  });
 });

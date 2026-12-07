@@ -33,10 +33,13 @@ function room(env: Env, userId: string) {
   return env.ROOM.get(env.ROOM.idFromName(userId));
 }
 
+const PC_ID = /^pc_[A-Za-z0-9_-]{6,24}$/;
+
 async function pairStart(req: Request, env: Env) {
   const b = await readJson(req);
   if (!b || !isStr(b.pcName, 60) || !isStr(b.pcSecret, 100)) return json({ error: "bad_request" }, 400);
-  return json(await pairing(env).start(b.pcName, b.pcSecret));
+  if (b.pcId !== undefined && !(typeof b.pcId === "string" && PC_ID.test(b.pcId))) return json({ error: "bad_request" }, 400);
+  return json(await pairing(env).start(b.pcName, b.pcSecret, { pcId: b.pcId as string | undefined }));
 }
 
 async function pairStatus(url: URL, env: Env) {
@@ -66,14 +69,12 @@ async function pairClaim(req: Request, env: Env) {
     await room(env, userId).init(await sha256Hex(newUserKey));
   }
 
-  const pcId = "pc_" + randomId(9);
+  const pcId = pk.pcId ?? "pc_" + randomId(9);
   const pcToken = randomId(32);
-  const r = room(env, userId);
-  await r.addPc(pcId, pk.pcName, await sha256Hex(pcToken));
   if (!(await pairing(env).complete(pk.pairId, { userId, pcId, pcToken }))) {
-    await r.removePc(pcId);
     return json({ error: "not_found" }, 404);
   }
+  await room(env, userId).addPc(pcId, pk.pcName, await sha256Hex(pcToken));
   return json({ userId, ...(newUserKey ? { userKey: newUserKey } : {}), pcId, pcName: pk.pcName, pcSecret: pk.pcSecret });
 }
 

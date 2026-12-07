@@ -48,10 +48,17 @@ export class UserRoom extends DurableObject<Env> {
   }
 
   async addPc(pcId: string, name: string, tokenHash: string): Promise<void> {
+    const existed = this.sql.exec("SELECT 1 FROM pcs WHERE pc_id = ?", pcId).toArray().length > 0;
     this.sql.exec(
-      "INSERT INTO pcs (pc_id, name, token_hash, created_at) VALUES (?, ?, ?, ?)",
+      `INSERT INTO pcs (pc_id, name, token_hash, created_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT(pc_id) DO UPDATE SET name = excluded.name, token_hash = excluded.token_hash`,
       pcId, name.slice(0, 60), tokenHash, Date.now(),
     );
+    if (existed) {
+      for (const ws of this.ctx.getWebSockets(`pc:${pcId}`)) {
+        try { ws.close(4000, "repaired"); } catch {}
+      }
+    }
     this.broadcastPcs();
   }
 

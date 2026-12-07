@@ -14,7 +14,7 @@ describe("Pairing", () => {
     expect(await p.status(s.pairId)).toEqual({ state: "waiting" });
 
     const pk = await p.peek({ code: s.code });
-    expect(pk).toEqual({ ok: true, pairId: s.pairId, pcName: "집 PC", pcSecret: "sec" });
+    expect(pk).toEqual({ ok: true, pairId: s.pairId, pcName: "집 PC", pcSecret: "sec", pcId: null });
 
     expect(await p.complete(s.pairId, { userId: "u", pcId: "pc_1", pcToken: "tok" })).toBe(true);
     expect(await p.complete(s.pairId, { userId: "u", pcId: "pc_2", pcToken: "tok" })).toBe(false);
@@ -33,7 +33,7 @@ describe("Pairing", () => {
 
   it("만료된 코드는 not_found, status는 expired", async () => {
     const p = stub();
-    const s = await p.start("A", "sec", Date.now() - 6 * 60_000);
+    const s = await p.start("A", "sec", { startedAt: Date.now() - 6 * 60_000 });
     expect(await p.peek({ code: s.code })).toEqual({ ok: false, reason: "not_found" });
     expect(await p.status(s.pairId)).toEqual({ state: "expired" });
   });
@@ -44,5 +44,10 @@ describe("Pairing", () => {
     for (let i = 0; i < 30; i++) await p.peek({ code: "x" + i });
     expect(await p.peek({ code: s.code })).toEqual({ ok: false, reason: "throttled" });
     expect((await p.peek({ pairId: s.pairId })).ok).toBe(true);
+  });
+  it("pcId를 넘기면 peek가 돌려준다", async () => {
+    const p = stub();
+    const s = await p.start("A", "sec", { pcId: "pc_mine123" });
+    expect(await p.peek({ pairId: s.pairId })).toMatchObject({ ok: true, pcId: "pc_mine123" });
   });
 });
