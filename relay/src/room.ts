@@ -83,6 +83,66 @@ export class UserRoom extends DurableObject<Env> {
     });
   }
 
+  protected configMsg(): string {
+    return JSON.stringify({
+      t: "config",
+      version: Number(this.getMeta("configVersion") ?? "0"),
+      data: JSON.parse(this.getMeta("config") ?? "null"),
+    });
+  }
+
+  async fetch(req: Request): Promise<Response> {
+    const q = new URL(req.url).searchParams;
+    const role = q.get("role");
+    let att: Attachment;
+    if (role === "phone") {
+      if (!(await this.checkUser(q.get("key") ?? ""))) return new Response("unauthorized", { status: 401 });
+      att = { role: "phone" };
+    } else if (role === "pc") {
+      const pcId = q.get("pc") ?? "";
+      if (!(await this.checkPc(pcId, q.get("token") ?? ""))) return new Response("unauthorized", { status: 401 });
+      for (const old of this.ctx.getWebSockets(`pc:${pcId}`)) {
+        try { old.close(4000, "replaced"); } catch {}
+      }
+      att = { role: "pc", pcId, app: "" };
+    } else {
+      return new Response("bad request", { status: 400 });
+    }
+
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server, [att.role === "pc" ? `pc:${att.pcId}` : "phone"]);
+    server.serializeAttachment(att);
+    if (att.role === "pc") this.broadcastPcs();
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+    if (typeof raw !== "string" || raw.length > 300_000) return;
+    let m: any;
+    try { m = JSON.parse(raw); } catch { return; }
+    if (!m || typeof m !== "object") return;
+    const att = ws.deserializeAttachment() as Attachment;
+    await this.handle(ws, att, m);
+  }
+
+  protected async handle(ws: WebSocket, att: Attachment, m: any): Promise<void> {
+    if (m.t === "hello") {
+      ws.send(JSON.stringify({ t: "pcs", list: this.pcsNow() }));
+      ws.send(this.configMsg());
+    }
+  }
+
+  async webSocketClose(ws: WebSocket, code: number): Promise<void> {
+    const att = ws.deserializeAttachment() as Attachment;
+    try { ws.close(code === 1005 ? 1000 : code, "closing"); } catch {}
+    if (att.role === "pc") this.broadcastPcs(ws);
+  }
+
+  async webSocketError(ws: WebSocket): Promise<void> {
+    const att = ws.deserializeAttachment() as Attachment;
+    if (att.role === "pc") this.broadcastPcs(ws);
+  }
+
   protected broadcastPcs(exclude?: WebSocket) {
     const msg = JSON.stringify({ t: "pcs", list: this.pcsNow(exclude) });
     for (const ws of this.ctx.getWebSockets("phone")) {

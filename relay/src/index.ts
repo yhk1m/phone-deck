@@ -85,6 +85,13 @@ export default {
     if (url.pathname === "/api/pair/start" && req.method === "POST") return pairStart(req, env);
     if (url.pathname === "/api/pair/status" && req.method === "GET") return pairStatus(url, env);
     if (url.pathname === "/api/pair/claim" && req.method === "POST") return pairClaim(req, env);
+    if (url.pathname === "/ws") {
+      const userId = url.searchParams.get("user");
+      if (!isStr(userId, 100) || req.headers.get("Upgrade") !== "websocket") {
+        return new Response("bad request", { status: 400 });
+      }
+      return room(env, userId).fetch(req);
+    }
     return json({ error: "not_found" }, 404);
   },
 } satisfies ExportedHandler<Env>;
