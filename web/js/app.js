@@ -453,8 +453,9 @@ function onPress(b) {
   const key = `${pc.pcId}:${seq}`;
   const timer = setTimeout(() => {
     st.pending.delete(key);
-    view.flash(b.id, false, "failed");
-  }, 8000);
+    view.flash(b.id, false, "no_answer");
+    conn.check({ t: "hello" }); // 연결이 죽었으면 다시 붙는다
+  }, 5000);
   st.pending.set(key, { buttonId: b.id, timer });
 }
 

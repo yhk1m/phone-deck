@@ -41,8 +41,8 @@ public sealed class RelayClient : IDisposable
         while (!ct.IsCancellationRequested && settings.UserId != null && settings.PcToken != null)
         {
             using var ws = new ClientWebSocket();
-            ws.Options.KeepAliveInterval = TimeSpan.FromSeconds(25);
-            ws.Options.KeepAliveTimeout = TimeSpan.FromSeconds(15); // 중계 연결이 조용히 죽으면 알아채고 다시 붙는다
+            ws.Options.KeepAliveInterval = TimeSpan.FromSeconds(10);
+            ws.Options.KeepAliveTimeout = TimeSpan.FromSeconds(10); // 중계 연결이 조용히 죽으면 알아채고 다시 붙는다
             ws.Options.CollectHttpResponseDetails = true;
             var removed = false;
             try

@@ -17,6 +17,7 @@ export const REASONS = {
   app_not_found: "프로그램을 찾을 수 없어요",
   elevated_target: "관리자 권한 창에는 보낼 수 없어요",
   failed: "실행하지 못했어요",
+  no_answer: "PC가 답하지 않아요",
   no_secret: "이 PC와 다시 연결해야 해요",
   offline: "연결이 끊겨 있어요",
 };
