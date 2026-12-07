@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><title>phone-deck PC</title>
+<body>
+<p>임시 PC 화면 (계획 3에서 교체)</p>
+<button id="pair">중계 짝짓기 시작</button>
+<pre id="out"></pre>
+<script>
+  const token = new URLSearchParams(location.hash.slice(1)).get("token");
+  const api = (p, m = "GET") => fetch(p, { method: m, headers: { "X-Local-Token": token } }).then((r) => r.json());
+  const show = (s) => (document.getElementById("out").textContent = JSON.stringify(s, null, 2));
+  document.getElementById("pair").onclick = () => api("/api/local/pair/start", "POST").then(show);
+  setInterval(() => api("/api/local/state").then(show), 1500);
+</script>
+</body></html>

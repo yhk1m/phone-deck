@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="PhoneDeck.Core.Tests/PhoneDeck.Core.Tests.csproj" />
+  <Project Path="PhoneDeck.Core/PhoneDeck.Core.csproj" />
+  <Project Path="PhoneDeck/PhoneDeck.csproj" />
+</Solution>
