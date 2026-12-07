@@ -338,3 +338,8 @@ button.list-row:active { background: var(--ctl-weak); }
 }
 
 .side-seg { margin-bottom: var(--sp-1); }
+
+/* 꼬리말 */
+.copy { margin-top: var(--sp-6); padding: var(--sp-3) 0 calc(var(--sp-3) + env(safe-area-inset-bottom)); text-align: center; font-size: 0.75rem; color: var(--text-muted); }
+.copy a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.sheet-body .copy { padding-bottom: 0; }

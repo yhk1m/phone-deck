@@ -118,6 +118,9 @@ async function claim(body) {
 
 // ---------- 빈 화면 ----------
 
+const COPY = `<footer class="copy">ⓒ 2026. 양정고등학교 지리교사 김용현 | <a href="https://bgnl.kr" target="_blank" rel="noopener">bgnl.kr</a></footer>`;
+
+
 function showWaiting(text) {
   $("#app").innerHTML = `<main class="empty-state" aria-busy="true"><p>${esc(text)}</p></main>`;
 }
@@ -130,7 +133,7 @@ function showOnboarding(error) {
         <li>PC에서 PhoneDeck을 켜요</li>
         <li>PC 창의 연결 방식에서 ${USB ? "유선" : "와이파이"} QR을 찾아요</li>
         <li>폰 카메라로 QR을 찍어 열어요</li>
-      </ol></main>`;
+      </ol>${COPY}</main>`;
     return;
   }
   $("#app").innerHTML = `<main class="empty-state">
@@ -149,6 +152,7 @@ function showOnboarding(error) {
       <button class="dt-btn dt-btn--primary dt-btn--l dt-btn--block" type="submit">연결하기</button>
     </form>
     <button class="link-btn" id="recover">복구 코드로 되찾기</button>
+    ${COPY}
   </main>`;
   $("#code-form").onsubmit = async (e) => {
     e.preventDefault();
@@ -647,6 +651,7 @@ function settingsSheet() {
       ${STANDALONE ? "" : `<li><button class="list-row" data-install><span class="txt"><span class="t1">홈 화면에 추가</span><span class="t2">아이콘을 눌러 앱처럼 바로 열어요</span></span>${icon("chevron-right", 20)}</button></li>`}
       ${MODE === "relay" ? `<li><button class="list-row" data-recovery><span class="txt"><span class="t1">복구 코드 보기</span><span class="t2">폰을 바꿀 때 버튼과 PC 목록을 되찾아요</span></span>${icon("chevron-right", 20)}</button></li>` : ""}
       <li><button class="list-row" data-forget><span class="txt"><span class="t1" style="color:var(--critical)">이 폰에서 연결 지우기</span></span></button></li></ul>
+    ${COPY}
     </div>`, {
     onClick: (e, dd) => {
       const t = e.target.closest("button");
