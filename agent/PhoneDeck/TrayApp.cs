@@ -15,6 +15,7 @@ sealed class TrayApp : ApplicationContext
     readonly ForegroundWatcher watcher;
     readonly SynchronizationContext ui;
     PcWindow? window;
+    EventWaitHandle? openSignal;
 
     static long Now() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
@@ -35,7 +36,7 @@ sealed class TrayApp : ApplicationContext
 
         tray = new NotifyIcon
         {
-            Icon = SystemIcons.Application,
+            Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? SystemIcons.Application,
             Text = "PhoneDeck",
             Visible = true,
             ContextMenuStrip = new ContextMenuStrip(),
@@ -62,7 +63,12 @@ sealed class TrayApp : ApplicationContext
         watcher = new ForegroundWatcher(engine.OnAppChanged);
         UpdateTrayText();
 
-        if (settings.UserId == null) OpenWindow();
+        // 사용자가 exe를 직접 눌러 켰으니 창을 연다. 두 번째로 누르면 켜져 있는 쪽이 창을 연다.
+        openSignal = new EventWaitHandle(false, EventResetMode.AutoReset, Program.OpenSignalName);
+        ThreadPool.RegisterWaitForSingleObject(openSignal, (_, _) => ui.Post(_ => OpenWindow(), null), null, -1, false);
+        Shortcut.EnsureStartMenu();
+        OpenWindow();
+        tray.ShowBalloonTip(4000, "PhoneDeck이 켜졌어요", "창을 닫아도 여기 작업 표시줄 아이콘에 남아 있어요. 다시 열려면 아이콘을 두 번 눌러요.", ToolTipIcon.Info);
     }
 
     void UpdateTrayText() => ui.Post(_ =>
@@ -71,6 +77,7 @@ sealed class TrayApp : ApplicationContext
     void OpenWindow()
     {
         if (server == null) return;
+        if (window is { IsDisposed: false, WindowState: FormWindowState.Minimized }) window.WindowState = FormWindowState.Normal;
         if (window is { IsDisposed: false }) { window.Activate(); return; }
         window = new PcWindow($"http://127.0.0.1:{server.Port}/pc.html#token={server.LocalToken}");
         window.Show();
