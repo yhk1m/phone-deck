@@ -116,6 +116,19 @@ async function claim(body) {
   return null;
 }
 
+// ---------- 화면 켜 두기 ----------
+// 폰이 자동 잠금으로 꺼지면 연결이 끊긴다: 덱을 보고 있는 동안은 화면이 꺼지지 않게 한다
+let wakeLock = null;
+const awakeOn = () => store.ui.keepAwake !== false;
+async function keepAwake() {
+  if (!("wakeLock" in navigator)) return;
+  if (!awakeOn()) { wakeLock?.release().catch(() => {}); wakeLock = null; return; }
+  if (document.visibilityState !== "visible" || (wakeLock && !wakeLock.released)) return;
+  try { wakeLock = await navigator.wakeLock.request("screen"); } catch { wakeLock = null; }
+}
+// 사파리는 사용자가 화면을 건드린 뒤에만 허락하기도 한다
+addEventListener("pointerdown", () => { if (awakeOn() && (!wakeLock || wakeLock.released)) keepAwake(); }, { passive: true });
+
 // ---------- 빈 화면 ----------
 
 const COPY = `<footer class="copy">ⓒ 2026. 양정고등학교 지리교사 김용현 | <a href="https://bgnl.kr" target="_blank" rel="noopener">bgnl.kr</a></footer>`;
@@ -282,6 +295,8 @@ function startDeck() {
   // 폰을 잠갔다 켜거나 다른 앱에 다녀오면 연결이 조용히 죽어 있을 수 있다: 확인하고 없으면 새로 붙는다
   const recheck = () => { if (document.visibilityState === "visible" && conn) conn.check({ t: "hello" }); };
   addEventListener("visibilitychange", recheck);
+  addEventListener("visibilitychange", keepAwake);
+  keepAwake();
   addEventListener("pageshow", recheck);
   addEventListener("online", recheck);
   addEventListener("focus", recheck);
@@ -648,6 +663,8 @@ function settingsSheet() {
       <span class="txt"><span class="t1">${esc(p.name)}</span><span class="t2">${p.id === c.defaultProfileId ? "기본 프로필" : p.apps.length ? esc(p.apps.join(", ")) : "연결한 프로그램 없음"}</span></span>${icon("chevron-right", 20)}</button></li>`).join("")}
       <li><button class="list-row" data-new-profile>${icon("plus")}<span class="txt"><span class="t1">프로필 추가</span></span></button></li></ul>` : ""}
     <h3 class="group-title">이 폰</h3><ul class="list">
+      ${"wakeLock" in navigator ? `<li><label class="list-row"><span class="txt"><span class="t1">화면 켜 두기</span><span class="t2">덱을 열어 둔 동안 화면이 꺼지지 않아 연결이 끊기지 않아요</span></span>
+      <input type="checkbox" role="switch" id="awake"${awakeOn() ? " checked" : ""}></label></li>` : ""}
       ${STANDALONE ? "" : `<li><button class="list-row" data-install><span class="txt"><span class="t1">홈 화면에 추가</span><span class="t2">아이콘을 눌러 앱처럼 바로 열어요</span></span>${icon("chevron-right", 20)}</button></li>`}
       ${MODE === "relay" ? `<li><button class="list-row" data-recovery><span class="txt"><span class="t1">복구 코드 보기</span><span class="t2">폰을 바꿀 때 버튼과 PC 목록을 되찾아요</span></span>${icon("chevron-right", 20)}</button></li>` : ""}
       <li><button class="list-row" data-forget><span class="txt"><span class="t1" style="color:var(--critical)">이 폰에서 연결 지우기</span></span></button></li></ul>
@@ -665,6 +682,7 @@ function settingsSheet() {
       if (t.hasAttribute("data-install")) { dd.close(); return installSheet(); }
     },
   });
+  $("#awake", d)?.addEventListener("change", (e) => { store.setUi({ keepAwake: e.target.checked }); keepAwake(); });
   $("#auto", d)?.addEventListener("change", (e) => {
     if (saveConfig(D.setAutoSwitch(st.config, e.target.checked))) autoProfile(true);
     else e.target.checked = !e.target.checked;
