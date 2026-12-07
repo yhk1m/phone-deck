@@ -11,6 +11,7 @@ public static class Json
         PropertyNameCaseInsensitive = true,
         AllowOutOfOrderMetadataProperties = true,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Converters = { new DeckActionConverter() },
     };
 
     public static readonly JsonSerializerOptions Indented = new(Options) { WriteIndented = true };
