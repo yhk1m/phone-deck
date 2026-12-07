@@ -15,6 +15,10 @@ const RELAY = (params.get("relay") || "https://phone-deck-relay.phone-deck-relay
 const DIRECT_HOST = params.get("host") || location.host; // 개발 때만 host로 PC 주소를 준다
 const USB = /^172\.20\.10\./.test(location.hostname);
 const store = createStore();
+const STANDALONE = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+let installPrompt = null; // 안드로이드 크롬이 주는 설치 창
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; render(); });
 const $ = (s, el = document) => el.querySelector(s);
 
 const st = {
@@ -62,7 +66,9 @@ const head = (title) => `<div class="sheet-head"><h2 id="sheet-title">${title}</
 
 async function boot() {
   const h = new URLSearchParams(location.hash.slice(1));
-  if (h.has("pair") || h.has("direct")) history.replaceState(null, "", location.pathname + location.search);
+  if (h.has("pair") || h.has("direct") || h.has("r")) history.replaceState(null, "", location.pathname + location.search);
+  // 홈 화면 앱이 처음 열릴 때: 주소에 담아 온 연결 정보를 받아 온다
+  if (h.has("r")) store.importCreds(h.get("r"));
   if (MODE === "direct" && h.has("direct")) {
     const [pcId, secret] = h.get("direct").split(".");
     if (pcId && secret) {
@@ -382,8 +388,15 @@ function render() {
   else if (live && pc && !pc.online) notice = `<div class="notice" role="status"><span class="grow">${esc(josa(pc.name, "이/가"))} 꺼져 있어요. PC에서 PhoneDeck을 켜 주세요.</span></div>`;
   else if (live && pc && !store.secretOf(pc.pcId)) notice = `<div class="notice warn" role="status">${icon("circle-alert", 20)}<span class="grow">이 폰은 ${esc(josa(pc.name, "과/와"))} 다시 연결해야 해요. PC 창에서 폰과 연결하기를 눌러 주세요.</span></div>`;
   else if (live && !st.pcs.length && MODE === "relay") notice = `<div class="notice" role="status"><span class="grow">연결된 PC가 없어요. 설정에서 PC를 더해 주세요.</span></div>`;
+  if (!notice && live && !STANDALONE && !store.ui.hideInstall) {
+    notice = `<div class="notice" role="status">${icon("house", 20)}<span class="grow">홈 화면에 추가하면 앱처럼 바로 열려요</span>
+      <button class="dt-btn dt-btn--weak dt-btn--s" id="install">${installPrompt ? "추가하기" : "방법 보기"}</button>
+      <button class="icon-btn" id="install-x" aria-label="홈 화면 안내 닫기">${icon("x", 20)}</button></div>`;
+  }
   $("#notice").innerHTML = notice;
   $("#retry")?.addEventListener("click", () => conn.wake());
+  $("#install")?.addEventListener("click", installSheet);
+  $("#install-x")?.addEventListener("click", () => { store.setUi({ hideInstall: true }); render(); });
 
   if (!st.config) {
     $("#grid").innerHTML = "";
@@ -564,6 +577,7 @@ function settingsSheet() {
       <span class="txt"><span class="t1">${esc(p.name)}</span><span class="t2">${p.id === c.defaultProfileId ? "기본 프로필" : p.apps.length ? esc(p.apps.join(", ")) : "연결한 프로그램 없음"}</span></span>${icon("chevron-right", 20)}</button></li>`).join("")}
       <li><button class="list-row" data-new-profile>${icon("plus")}<span class="txt"><span class="t1">프로필 더하기</span></span></button></li></ul>` : ""}
     <h3 class="group-title">이 폰</h3><ul class="list">
+      ${STANDALONE ? "" : `<li><button class="list-row" data-install><span class="txt"><span class="t1">홈 화면에 추가</span><span class="t2">아이콘을 눌러 앱처럼 바로 열어요</span></span>${icon("chevron-right", 20)}</button></li>`}
       ${MODE === "relay" ? `<li><button class="list-row" data-recovery><span class="txt"><span class="t1">복구 코드 보기</span><span class="t2">폰을 바꿀 때 버튼과 PC 목록을 되찾아요</span></span>${icon("chevron-right", 20)}</button></li>` : ""}
       <li><button class="list-row" data-forget><span class="txt"><span class="t1" style="color:var(--critical)">이 폰에서 연결 지우기</span></span></button></li></ul>
     </div>`, {
@@ -576,6 +590,7 @@ function settingsSheet() {
       if (t.hasAttribute("data-new-profile")) { dd.close(); return profileSheet(null); }
       if (t.hasAttribute("data-recovery")) { dd.close(); return showRecoveryCode(false); }
       if (t.hasAttribute("data-forget")) { dd.close(); return forgetSheet(); }
+      if (t.hasAttribute("data-install")) { dd.close(); return installSheet(); }
     },
   });
   $("#auto", d)?.addEventListener("change", (e) => {
@@ -675,6 +690,48 @@ function forgetSheet() {
     action: "연결 지우기",
     run: () => { conn?.stop(); store.reset(); location.reload(); },
   });
+}
+
+// ---------- 홈 화면에 추가 ----------
+
+function installSheet() {
+  // 아이폰 홈 화면 앱은 사파리와 저장소가 따로라서, 지금 주소 # 뒤에 연결 정보를 담아 둔다(서버로 가지 않음)
+  history.replaceState(null, "", location.pathname + location.search + "#r=" + store.exportCreds());
+  const name = $('meta[name="apple-mobile-web-app-title"]')?.content || "덱";
+  let body, foot;
+  if (installPrompt) {
+    body = `<p class="muted" style="margin:0">홈 화면에 ${esc(name)} 아이콘을 만들어요. 아이콘을 누르면 주소창 없이 바로 버튼 화면이 열려요.</p>`;
+    foot = `<button class="dt-btn dt-btn--weak dt-btn--l" data-close>닫기</button><button class="dt-btn dt-btn--primary dt-btn--l" data-prompt>홈 화면에 추가하기</button>`;
+  } else if (IOS) {
+    body = `<ol class="steps">
+      <li><span>사파리의 공유 버튼 ${icon("share", 18)}을 눌러요. 안 보이면 아래쪽 점 세 개 버튼을 먼저 눌러요.</span></li>
+      <li>목록을 올려 홈 화면에 추가를 눌러요</li>
+      <li>이름이 ${esc(name)}인지 보고 추가를 눌러요</li>
+    </ol>
+    <p class="muted small" style="margin:var(--sp-5) 0 0">홈 화면 아이콘으로 열어도 지금 연결이 그대로 이어져요. 추가할 때까지 이 페이지 주소를 다른 사람에게 보내지 마세요. 연결 정보가 들어 있어요.</p>`;
+    foot = `<button class="dt-btn dt-btn--weak dt-btn--l dt-btn--block" data-close>알겠어요</button>`;
+  } else {
+    body = `<ol class="steps">
+      <li>브라우저 오른쪽 위 메뉴 버튼을 눌러요</li>
+      <li>홈 화면에 추가 또는 앱 설치를 눌러요</li>
+      <li>추가를 눌러요</li>
+    </ol>`;
+    foot = `<button class="dt-btn dt-btn--weak dt-btn--l dt-btn--block" data-close>알겠어요</button>`;
+  }
+  const d = sheet(`${head("홈 화면에 추가")}<div class="sheet-body">${body}</div><div class="sheet-foot">${foot}</div>`, {
+    onClick: async (e, dd) => {
+      if (!e.target.closest("[data-prompt]") || !installPrompt) return;
+      const p = installPrompt;
+      installPrompt = null;
+      dd.close();
+      p.prompt();
+      const r = await p.userChoice.catch(() => null);
+      if (r?.outcome === "accepted") { store.setUi({ hideInstall: true }); toast("홈 화면에 추가했어요"); }
+      render();
+    },
+  });
+  // 안드로이드는 저장소를 같이 써서 주소에 담아 둘 필요가 없다
+  if (!IOS) d.addEventListener("close", () => history.replaceState(null, "", location.pathname + location.search));
 }
 
 boot();

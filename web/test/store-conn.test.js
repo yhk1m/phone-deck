@@ -56,3 +56,20 @@ test("연결이 끊기면 1, 2, 4초로 늘려 다시 붙고, 붙으면 처음�
   assert.equal(made[2].u, "ws://x/2");
   assert.ok(states.includes("open"));
 });
+
+test("연결 정보를 홈 화면 앱으로 옮긴다", () => {
+  const a = createStore(memLs());
+  a.setUser("u_1", "K".repeat(43));
+  a.addPc("pc_abcdef", "sec", "교실 PC");
+  a.setLastPc("pc_abcdef");
+  const code = a.exportCreds();
+  assert.match(code, /^[A-Za-z0-9_-]+$/);
+  const b = createStore(memLs());
+  assert.equal(b.importCreds("엉터리"), false);
+  assert.equal(b.importCreds(code), true);
+  assert.deepEqual(b.user, { userId: "u_1", userKey: "K".repeat(43) });
+  assert.equal(b.secretOf("pc_abcdef"), "sec");
+  assert.equal(b.pcs.pc_abcdef.name, "교실 PC");
+  assert.equal(b.lastPc, "pc_abcdef");
+  assert.equal(b.importCreds(code), false); // 이미 있으면 덮지 않음
+});
