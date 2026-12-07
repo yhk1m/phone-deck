@@ -240,10 +240,23 @@ function startDeck() {
   };
   $("#settings").onclick = settingsSheet;
   $("#profiles").onclick = (e) => {
+    if (pressedLong) { pressedLong = false; return; }
+    if (e.target.closest("[data-new-profile]")) return profileSheet(null);
     const c = e.target.closest("[data-profile]");
     if (!c) return;
+    if (st.editing && c.dataset.profile === st.profileId) return profileSheet(c.dataset.profile);
     pickProfile(c.dataset.profile, true);
   };
+  // 프로필 칩을 길게 누르면 언제든 고치기
+  let pressTimer = null, pressedLong = false;
+  $("#profiles").addEventListener("pointerdown", (e) => {
+    const c = e.target.closest("[data-profile]");
+    if (!c) return;
+    pressedLong = false;
+    pressTimer = setTimeout(() => { pressedLong = true; navigator.vibrate?.(10); profileSheet(c.dataset.profile); }, 480);
+  });
+  for (const ev of ["pointerup", "pointercancel", "pointerleave"]) $("#profiles").addEventListener(ev, () => clearTimeout(pressTimer));
+  $("#profiles").addEventListener("scroll", () => clearTimeout(pressTimer), { passive: true });
   $("#dots").onclick = (e) => {
     const b = e.target.closest("button");
     if (!b) return;
@@ -431,8 +444,12 @@ function render() {
   if (st.stack.length) dots = `<span class="small muted">${esc(cur.name || "폴더")}</span>`;
   $("#dots").innerHTML = dots;
 
-  $("#profiles").innerHTML = st.config.profiles.map((p) =>
-    `<button class="dt-chip" data-profile="${p.id}" aria-pressed="${p.id === st.profileId}">${esc(p.name)}</button>`).join("");
+  // 편집 중에는 고른 프로필에 연필(누르면 이름, 연결 프로그램 고치기, 지우기)과 맨 끝 추가 칩
+  $("#profiles").innerHTML = st.config.profiles.map((p) => {
+    const on = p.id === st.profileId;
+    const pen = st.editing && on;
+    return `<button class="dt-chip" data-profile="${p.id}" aria-pressed="${on}"${pen ? ` aria-label="${esc(p.name)} 프로필 고치기"` : ""}>${esc(p.name)}${pen ? icon("pencil", 14) : ""}</button>`;
+  }).join("") + (st.editing ? `<button class="dt-chip add-chip" data-new-profile>${icon("plus", 14)}프로필 추가</button>` : "");
 }
 
 // ---------- 누르기 ----------
@@ -652,13 +669,23 @@ function profileSheet(id) {
       <div class="field"><label for="pf-name">이름</label><input id="pf-name" maxlength="30" value="${esc(p?.name ?? "")}" placeholder="예: 크롬" autocomplete="off"></div>
       ${isDefault ? `<p class="muted small">기본 프로필은 맞는 프로필이 없는 프로그램에서 보여요.</p>` : `
       <div class="field"><label for="pf-apps">연결할 프로그램</label><input id="pf-apps" value="${esc(p?.apps.join(", ") ?? "")}" placeholder="예: chrome.exe" autocomplete="off" spellcheck="false">
-      <p class="hint">이 프로그램이 앞에 오면 이 프로필로 바뀌어요. 여러 개는 쉼표로 나눠요.${pcOf(st.pcId)?.app ? ` 지금 PC 앞 창은 ${esc(josa(pcOf(st.pcId).app, "이에요/예요"))}.` : ""}</p></div>`}
+      ${pcOf(st.pcId)?.app ? `<button type="button" class="dt-btn dt-btn--weak dt-btn--m" data-use-app>${icon("app-window", 18)}지금 PC 앞 창 넣기: ${esc(pcOf(st.pcId).app)}</button>` : ""}
+      <p class="hint">PC에서 이 프로그램이 앞에 오면 버튼이 이 프로필로 바뀌어요. 여러 개는 쉼표로 나눠요. 연결할 프로그램을 PC에서 앞에 띄워 두고 위 버튼을 누르면 쉬워요.</p></div>`}
       ${p && !isDefault ? `<button type="button" class="dt-btn dt-btn--ghost" data-del style="color:var(--critical);padding:0">이 프로필 지우기</button>` : ""}
       <p class="field-msg" id="pf-msg" role="alert" hidden></p>
     </form>
     <div class="sheet-foot"><button class="dt-btn dt-btn--weak dt-btn--l" data-close>닫기</button>
     <button class="dt-btn dt-btn--primary dt-btn--l" type="submit" form="pf-form">${p ? "저장하기" : "만들기"}</button></div>`, {
     onClick: (e, dd) => {
+      if (e.target.closest("[data-use-app]")) {
+        const inp = $("#pf-apps", dd);
+        const app = pcOf(st.pcId)?.app;
+        const list = inp.value.split(",").map((x) => x.trim()).filter(Boolean);
+        if (app && !list.some((x) => x.toLowerCase() === app.toLowerCase())) list.push(app);
+        inp.value = list.join(", ");
+        if (!$("#pf-name", dd).value.trim() && app) $("#pf-name", dd).value = app.replace(/\.exe$/i, "");
+        return;
+      }
       if (!e.target.closest("[data-del]")) return;
       dd.close();
       confirmSheet({

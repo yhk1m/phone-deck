@@ -298,3 +298,8 @@ button.list-row:active { background: var(--ctl-weak); }
 @media (prefers-reduced-motion: reduce) { .grid.anim-next, .grid.anim-prev, .grid.anim-fade { animation: none; } }
 
 #br-q { width: 100%; margin-bottom: var(--sp-3); }
+
+/* 프로필 칩: 편집 중 연필, 추가 */
+#profiles .dt-chip .ic { width: 0.875rem; height: 0.875rem; margin-left: 4px; }
+#profiles .add-chip .ic { margin: 0 4px 0 0; }
+#profiles .dt-chip { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
