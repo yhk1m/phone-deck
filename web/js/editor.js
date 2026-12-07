@@ -374,7 +374,6 @@ export function openEditor(o) {
       b.action = blankAction(t.dataset.choose);
       b.icon = typeIcon(t.dataset.choose);
       render();
-      if (t.dataset.choose === "open" && o.browse) return loadDir("@desktop"); // 열기는 바로 PC에서 고르기
       return d.querySelector("#ed-label")?.focus();
     }
     if (t.hasAttribute("data-browse")) { read(); return loadDir(PLACES.find(([k]) => k === "@desktop")[0]); }

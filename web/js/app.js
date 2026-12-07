@@ -138,7 +138,7 @@ function showOnboarding(error) {
     <ol class="steps">
       <li>PC에서 PhoneDeck을 켜요</li>
       <li>PC 창의 연결 방식에서 폰과 연결하기를 눌러요</li>
-      <li>나온 QR을 폰 카메라로 찍거나, 6자리 번호를 아래에 넣어요</li>
+      <li>${STANDALONE ? "나온 6자리 번호를 아래에 넣어요 (홈 화면 앱에서는 QR을 찍으면 사파리에서 따로 열려요)" : "나온 QR을 폰 카메라로 찍거나, 6자리 번호를 아래에 넣어요"}</li>
     </ol>
     <form id="code-form" novalidate>
       <div class="field">
@@ -407,7 +407,7 @@ function render() {
   let notice = "";
   if (st.conn === "waiting") notice = `<div class="notice warn" role="status">${icon("circle-alert", 20)}<span class="grow">연결이 끊겼어요. 다시 연결하고 있어요.</span><button class="dt-btn dt-btn--weak dt-btn--xs" id="retry">지금 다시</button></div>`;
   else if (live && pc && !pc.online) notice = `<div class="notice" role="status"><span class="grow">${esc(josa(pc.name, "이/가"))} 꺼져 있어요. PC에서 PhoneDeck을 켜 주세요.</span></div>`;
-  else if (live && pc && !store.secretOf(pc.pcId)) notice = `<div class="notice warn" role="status">${icon("circle-alert", 20)}<span class="grow">이 폰은 ${esc(josa(pc.name, "과/와"))} 다시 연결해야 해요. PC 창에서 폰과 연결하기를 눌러 주세요.</span></div>`;
+  else if (live && pc && !store.secretOf(pc.pcId)) notice = `<div class="notice warn" role="status">${icon("circle-alert", 20)}<span class="grow">이 폰은 ${esc(josa(pc.name, "과/와"))} 다시 연결해야 해요. PC 창에서 폰과 연결하기를 누르고 나온 번호를 넣어 주세요.</span>${MODE === "relay" ? `<button class="dt-btn dt-btn--weak dt-btn--xs" id="relink">번호 넣기</button>` : ""}</div>`;
   else if (live && !st.pcs.length && MODE === "relay") notice = `<div class="notice" role="status"><span class="grow">연결된 PC가 없어요. 설정에서 PC를 더해 주세요.</span></div>`;
   if (!notice && live && !STANDALONE && !store.ui.hideInstall) {
     notice = `<div class="notice" role="status">${icon("house", 20)}<span class="grow">홈 화면에 추가하면 앱처럼 바로 열려요</span>
@@ -416,6 +416,7 @@ function render() {
   }
   $("#notice").innerHTML = notice;
   $("#retry")?.addEventListener("click", () => conn.wake());
+  $("#relink")?.addEventListener("click", () => addPcSheet("다시 연결"));
   $("#install")?.addEventListener("click", installSheet);
   $("#install-x")?.addEventListener("click", () => { store.setUi({ hideInstall: true }); render(); });
 
@@ -605,10 +606,10 @@ function pcSheet() {
   });
 }
 
-function addPcSheet() {
-  const d = sheet(`${head("PC 추가")}
+function addPcSheet(title = "PC 추가") {
+  const d = sheet(`${head(title)}
     <form class="sheet-body" id="add-form" novalidate>
-      <ol class="steps" style="margin-bottom:var(--sp-5)"><li>더할 PC에서 PhoneDeck을 켜요</li><li>PC 창에서 폰과 연결하기를 눌러요</li><li>QR을 폰 카메라로 찍거나 번호를 넣어요</li></ol>
+      <ol class="steps" style="margin-bottom:var(--sp-5)"><li>PC에서 PhoneDeck을 켜요</li><li>PC 창에서 폰과 연결하기를 눌러요</li><li>${STANDALONE ? "나온 6자리 번호를 아래에 넣어요. QR을 찍으면 홈 화면 앱이 아니라 사파리에서 열려요" : "QR을 폰 카메라로 찍거나 번호를 넣어요"}</li></ol>
       <div class="field"><label for="add-code">연결 번호</label><input id="add-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6자리 숫자">
       <p class="field-msg" id="add-msg" role="alert" hidden></p></div>
     </form>
@@ -669,7 +670,7 @@ function pcEditSheet(pcId) {
   const d = sheet(`${head(esc(p.name))}
     <form class="sheet-body" id="pc-form" novalidate>
       <div class="field"><label for="pc-new">이름</label><input id="pc-new" maxlength="60" value="${esc(p.name)}" autocomplete="off"></div>
-      ${store.secretOf(pcId) ? "" : `<p class="muted small">이 폰은 이 PC와 다시 연결해야 버튼이 동작해요. PC 창에서 폰과 연결하기를 누르고 QR을 찍어 주세요.</p>`}
+      ${store.secretOf(pcId) ? "" : `<p class="muted small">이 폰은 이 PC와 다시 연결해야 버튼이 동작해요. PC 창에서 폰과 연결하기를 누르고 나온 번호를 설정의 PC 추가에 넣어 주세요.</p>`}
       <button type="button" class="dt-btn dt-btn--ghost" data-remove style="color:var(--critical);padding:0">이 PC 빼기</button>
     </form>
     <div class="sheet-foot"><button class="dt-btn dt-btn--weak dt-btn--l" data-close>닫기</button>
