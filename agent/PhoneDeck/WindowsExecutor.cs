@@ -21,7 +21,7 @@ sealed class WindowsExecutor(Settings settings, Action saveSettings, Func<string
             {
                 var why = await PrepareKeysAsync(h.Focus);
                 if (why != null) return why;
-                Input.SendCombo(KeyNames.Parse(h.Keys));
+                await Input.SendComboAsync(KeyNames.Parse(h.Keys));
                 return null;
             }
             case MacroAction m:
@@ -32,7 +32,7 @@ sealed class WindowsExecutor(Settings settings, Action saveSettings, Func<string
                 {
                     switch (s.K)
                     {
-                        case "keys": Input.SendCombo(KeyNames.Parse(s.Keys ?? "")); break;
+                        case "keys": await Input.SendComboAsync(KeyNames.Parse(s.Keys ?? "")); break;
                         case "text": Input.SendText(s.Text ?? ""); break;
                         case "wait": await Task.Delay(Math.Clamp(s.Ms, 0, 10_000)); break;
                     }
@@ -42,7 +42,7 @@ sealed class WindowsExecutor(Settings settings, Action saveSettings, Func<string
             }
             case MediaAction md:
                 if (!MediaKeys.TryGetValue(md.Op, out var vk)) return "failed";
-                Input.SendCombo([vk]);
+                await Input.SendComboAsync([vk]);
                 return null;
             case AppVolumeAction av:
                 return AppVolume.Change(av.App, Math.Clamp(av.Delta, -100, 100)) ? null : "app_not_found";

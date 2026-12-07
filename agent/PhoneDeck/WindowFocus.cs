@@ -28,7 +28,7 @@ static class WindowFocus
         var h = p.MainWindowHandle;
         if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
         // 윈도우는 다른 프로그램이 창을 앞으로 가져오는 것을 막는다. Alt를 한 번 눌렀다 떼면 허용된다.
-        Input.SendCombo([0x12]);
+        await Input.SendComboAsync([0x12]);
         SetForegroundWindow(h);
         await Task.Delay(80);
         return true;
