@@ -82,3 +82,9 @@
   - `{type:"timer", seconds}` 폰에서만 처리
 - PC는 버튼 id로 action을 찾는다. press에 action을 싣지 않는다.
 - 키 이름: `Ctrl Shift Alt Win` + `A~Z 0~9 F1~F24 Enter Esc Tab Space Backspace Delete Insert Home End PageUp PageDown Up Down Left Right` 및 `+ - = [ ] ; ' , . / \` 그리고 \`.
+
+## 배포 주소
+
+- 중계: `https://phone-deck-relay.phone-deck-relay.workers.dev`
+- 배포는 한글 경로 문제 때문에 `relay/`를 `C:\Users\Public\phone-deck-relay`에 복사하고 `npm ci` 후 거기서 `npx wrangler deploy` 한다.
+- 2026-12-07 측정: 한국에서 Cloudflare 무료 요금제 연결이 미국 LAX 거점으로 들어가서, 폰 → PC → 폰 왕복이 약 300ms(누르고 PC가 실행하기까지 약 150ms)다.
