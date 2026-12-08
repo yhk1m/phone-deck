@@ -411,7 +411,28 @@ function pickProfile(id, manual) {
   render();
 }
 
+// 아이폰은 홈 화면 앱을 매니페스트의 start_url로 연다. 사파리와 저장소가 따로라서
+// start_url # 뒤에 연결 정보를 담아 둔 매니페스트로 바꿔 끼운다(주소창에는 드러나지 않음, 서버로 가지 않음)
+let manifestFor = "";
+function syncManifest() {
+  if (!IOS || STANDALONE || !hasCreds()) return;
+  const creds = store.exportCreds();
+  if (creds === manifestFor) return;
+  manifestFor = creds;
+  const base = new URL("manifest.webmanifest", location.href);
+  const m = {
+    name: "phone-deck", short_name: $('meta[name="apple-mobile-web-app-title"]')?.content || "덱", lang: "ko",
+    scope: new URL("./", location.href).href,
+    start_url: location.origin + location.pathname + location.search + "#r=" + creds,
+    display: "standalone", orientation: "any", background_color: "#f1f3f6", theme_color: "#f1f3f6",
+    icons: [192, 512].map((n) => ({ src: new URL(`icons/icon-${n}.png`, base).href, sizes: `${n}x${n}`, type: "image/png" })),
+  };
+  const link = $('link[rel="manifest"]');
+  if (link) link.href = "data:application/manifest+json;charset=utf-8," + encodeURIComponent(JSON.stringify(m));
+}
+
 function render() {
+  syncManifest();
   if (!view) return;
   const pc = pcOf(st.pcId);
   const live = st.conn === "open";
