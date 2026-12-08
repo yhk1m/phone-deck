@@ -180,10 +180,10 @@ export function checkAction(a) {
     case "hotkey":
       return isValidCombo(a.keys) ? null : "누를 키를 정해 주세요";
     case "macro":
-      if (!a.steps?.length) return "순서를 하나 이상 넣어 주세요";
-      for (const s of a.steps) {
-        if (s.k === "keys" && !isValidCombo(s.keys)) return "키 누르기 순서에 키를 정해 주세요";
-        if (s.k === "text" && !s.text) return "글자 넣기 순서에 글자를 적어 주세요";
+      if (!a.steps?.length) return "키나 글자를 한 줄 이상 넣어 주세요";
+      for (const [i, s] of a.steps.entries()) {
+        if (s.k === "keys" && !isValidCombo(s.keys)) return `${i + 1}번째 줄에서 누를 키를 골라 주세요`;
+        if (s.k === "text" && !s.text) return `${i + 1}번째 줄에 넣을 글자를 적어 주세요`;
         if (s.k === "wait" && !(s.ms > 0 && s.ms <= 10000)) return "기다리기는 0.1초에서 10초 사이로 정해 주세요";
       }
       return null;

@@ -401,13 +401,27 @@ export function openEditor(o) {
     if (t.hasAttribute("data-site-icon")) { read(); return useProgramIcon(b.action.target.default, false, "favicon"); }
     if (t.hasAttribute("data-save")) {
       read();
+      // 비워 둔 키 줄, 글자 줄은 빼고 저장한다
+      for (const a of [b.action, other]) {
+        if (a?.type === "macro") a.steps = a.steps.filter((s) => !(s.k === "keys" && !s.keys) && !(s.k === "text" && !s.text));
+      }
       settle();
       if (b.action.type === "folder" && !wasFolder) b.action.pageId = "pending";
       const msg = checkButton(b);
       if (msg) {
-        rerender(); // settle 로 누를 때 쪽으로 돌아왔으니 화면도 맞춘다
+        // 저장하지 않았으니 settle 을 되돌리고, 고칠 곳이 있는 쪽을 보여 준다
+        delete b.hold;
+        if (msg.startsWith("길게 누를 때")) { [b.action, other] = [other, b.action]; side = "hold"; }
+        rerender();
         const el = d.querySelector("#ed-msg");
-        el.textContent = msg; el.hidden = false; return;
+        el.textContent = msg; el.hidden = false;
+        // 매크로 줄 문제면 그 줄들 바로 아래에 보여 준다
+        if (b.action.type === "macro" && /줄/.test(msg)) d.querySelector(".steps-edit")?.after(el);
+        const n = msg.match(/^(?:길게 누를 때: )?(\d+)번째 줄/)?.[1];
+        const row = n && d.querySelector(`[data-step="${n - 1}"]`);
+        if (row) row.classList.add("bad");
+        (row || el).scrollIntoView({ block: "center" });
+        return;
       }
       const makeFolder = b.action.type === "folder" && !wasFolder;
       d.close();
@@ -445,12 +459,15 @@ export function openEditor(o) {
       return rerender();
     }
     if (t.dataset.stepMod) {
-      read();
+      // 화면을 다시 그리지 않고 그 칩만 바꾼다 (휴대폰에서 고른 값이 흔들리지 않게)
       const s = b.action.steps[+t.dataset.i];
       const { mods, key } = stepParts(s);
       const m = t.dataset.stepMod;
-      s.keys = joinCombo(mods.includes(m) ? mods.filter((x) => x !== m) : [...mods, m], key);
-      return rerender();
+      const on = !mods.includes(m);
+      s.keys = joinCombo(on ? [...mods, m] : mods.filter((x) => x !== m), key);
+      t.setAttribute("aria-pressed", String(on));
+      t.closest("[data-step]")?.classList.remove("bad");
+      return;
     }
     if (t.dataset.delStep) {
       read();
@@ -498,10 +515,10 @@ export function openEditor(o) {
       return setCombo(joinCombo(ks.filter((k) => MODIFIERS.includes(k)), t.value));
     }
     if (t.dataset.stepKey !== undefined) {
-      read();
       const s = b.action.steps[+t.dataset.stepKey];
       s.keys = joinCombo(stepParts(s).mods, t.value);
-      return rerender();
+      t.closest("[data-step]")?.classList.remove("bad");
+      return;
     }
     if (t.hasAttribute("data-k")) {
       read();

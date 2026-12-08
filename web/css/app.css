@@ -246,6 +246,7 @@ html:has(dialog[open]) { overflow: hidden; }
 .step-row { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) auto; gap: var(--sp-2); align-items: center; }
 .step-row > select[data-k] { white-space: nowrap; }
 .step-row .step-mods { grid-column: 1 / -1; }
+.step-row.bad select[data-step-key], .step-row.bad input[data-v] { border-color: var(--critical); box-shadow: inset 0 0 0 1px var(--critical); }
 
 /* 목록 줄 (설정, PC 고르기) */
 .list { margin: 0 calc(var(--sp-5) * -1); padding: 0; list-style: none; }
