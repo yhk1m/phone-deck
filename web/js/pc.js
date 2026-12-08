@@ -314,9 +314,9 @@ function render() {
   let dots = "";
   if (st.stack.length) dots = `<span class="small muted">${esc(josa(cur.name || "폴더", "을/를"))} 고치고 있어요</span>`;
   else {
-    dots = pages.map((p, i) => `<button data-page="${p.id}" aria-label="${i + 1}쪽" aria-current="${p.id === st.pageId}"></button>`).join("");
-    dots += `<button class="add-page" id="add-page">쪽 추가</button>`;
-    if (pages.length > 1 && cur.buttons.every((b) => !b)) dots += `<button class="add-page" id="del-page">이 쪽 지우기</button>`;
+    dots = `<div class="dt-seg pages" role="tablist" aria-label="쪽">${pages.map((p, i) => `<button role="tab" data-page="${p.id}" aria-label="${i + 1}쪽" aria-selected="${p.id === st.pageId}">${i + 1}</button>`).join("")}</div>`;
+    dots += `<button class="page-act" id="add-page">${icon("plus", 16)}쪽 추가</button>`;
+    if (pages.length > 1 && cur.buttons.every((b) => !b)) dots += `<button class="page-act" id="del-page">${icon("trash-2", 16)}이 쪽 지우기</button>`;
   }
   $("#dots").innerHTML = dots;
 }

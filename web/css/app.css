@@ -149,15 +149,12 @@ button { font: inherit; color: inherit; }
   box-shadow: var(--shadow-3);
 }
 
-/* 페이지 점 */
-.dots { flex: none; display: flex; justify-content: center; align-items: center; gap: 0; min-height: 28px; }
-.dots button {
-  width: 28px; height: 28px; border: 0; background: none; padding: 0; display: grid; place-items: center; cursor: pointer;
-}
-.dots button::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--line-strong); }
-.dots button[aria-current="true"]::before { background: var(--text-strong); }
-.dots .add-page { width: auto; padding: 0 var(--sp-2); color: var(--text-muted); font-size: var(--fs-caption); }
-.dots .add-page::before { display: none; }
+/* 쪽 고르기: 번호가 적힌 세그먼트, 고른 쪽은 떠 있는 면 */
+.dots { flex: none; display: flex; justify-content: center; align-items: center; gap: var(--sp-2); min-height: var(--touch); padding: var(--sp-1) var(--page-x) 0; }
+.dots .pages { grid-auto-columns: minmax(var(--touch), auto); }
+.dots .pages > button { min-height: 36px; padding: 0 var(--sp-3); font-variant-numeric: tabular-nums; }
+.dots .page-act { display: inline-flex; align-items: center; gap: 4px; height: var(--touch); padding: 0 var(--sp-2); border: 0; background: none; color: var(--text-muted); font: inherit; font-size: var(--fs-caption); font-weight: var(--fw-medium, 500); cursor: pointer; }
+.dots .folder-name { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-weight: var(--fw-bold); }
 
 /* 프로필 줄 (아래) */
 .profiles {
@@ -282,8 +279,6 @@ button.list-row:active { background: var(--ctl-weak); }
 /* 손가락으로 누르는 곳은 44px 이상 */
 .profiles .dt-chip, .chips .dt-chip { height: var(--touch); }
 .bar .dt-btn { height: var(--touch); padding: 0 var(--sp-4); }
-.dots { min-height: var(--touch); }
-.dots button { width: var(--touch); height: var(--touch); }
 .notice .dt-btn { height: var(--touch); }
 
 /* 그림 아이콘 (프로그램 아이콘, 사진) */

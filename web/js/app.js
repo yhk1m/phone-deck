@@ -477,13 +477,13 @@ function render() {
   const cur = page();
   let dots = "";
   if (!st.stack.length && (pages.length > 1 || st.editing)) {
-    dots = pages.map((p, i) => `<button data-page="${p.id}" aria-label="${i + 1}쪽" aria-current="${p.id === st.pageId}"></button>`).join("");
+    dots = `<div class="dt-seg pages" role="tablist" aria-label="쪽">${pages.map((p, i) => `<button role="tab" data-page="${p.id}" aria-label="${i + 1}쪽" aria-selected="${p.id === st.pageId}">${i + 1}</button>`).join("")}</div>`;
   }
   if (st.editing && !st.stack.length) {
-    dots += `<button class="add-page" id="add-page">쪽 추가</button>`;
-    if (pages.length > 1 && cur.buttons.every((b) => !b)) dots += `<button class="add-page" id="del-page">이 쪽 지우기</button>`;
+    dots += `<button class="page-act" id="add-page">${icon("plus", 16)}쪽 추가</button>`;
+    if (pages.length > 1 && cur.buttons.every((b) => !b)) dots += `<button class="page-act" id="del-page">${icon("trash-2", 16)}이 쪽 지우기</button>`;
   }
-  if (st.stack.length) dots = `<span class="small muted">${esc(cur.name || "폴더")}</span>`;
+  if (st.stack.length) dots = `<span class="folder-name">${icon("folder", 18)}${esc(cur.name || "폴더")}</span>`;
   $("#dots").innerHTML = dots;
 
   // 편집 중에는 고른 프로필에 연필(누르면 이름, 연결 프로그램 고치기, 지우기)과 맨 끝 추가 칩
