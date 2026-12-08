@@ -308,7 +308,7 @@ export function openEditor(o) {
       : s.k === "text" ? `<input data-v value="${esc(s.text ?? "")}" placeholder="넣을 글자" aria-label="${i + 1}번째 글자" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">`
       : `<input data-v type="number" inputmode="decimal" step="0.1" min="0.1" max="10" value="${(s.ms ?? 500) / 1000}" aria-label="${i + 1}번째 기다릴 초">`}
     <button type="button" class="icon-btn" data-del-step="${i}" aria-label="${i + 1}번째 지우기">${icon("trash-2", 20)}</button>
-    ${s.k === "keys" ? `<div class="chips step-mods">${MODIFIERS.map((m) => `<button type="button" class="dt-chip" data-step-mod="${m}" data-i="${i}" aria-pressed="${stepParts(s).mods.includes(m)}">${m}</button>`).join("")}</div>` : ""}
+    ${s.k === "keys" ? `<div class="chips step-mods" style="grid-column:1/-1;display:flex;flex-flow:row wrap;gap:var(--sp-2)">${MODIFIERS.map((m) => `<button type="button" class="dt-chip" data-step-mod="${m}" data-i="${i}" aria-pressed="${stepParts(s).mods.includes(m)}">${m}</button>`).join("")}</div>` : ""}
   </div>`;
 
   // 매크로 키 줄: 같이 누를 키는 칩, 일반 키는 목록에서 고른다 (휴대폰에서 적지 않아도 되게)
