@@ -76,9 +76,9 @@
   - 오래된 ts
   - 다른 pcId
 
-### hello에 설정 판 번호
+### hello에 설정 해시 (계획 단계에서 판 번호를 해시로 바꿈)
 
-- **판 번호 비교:** 폰이 `{"t":"hello","have":<가진 설정 version>}` 을 보내고 이 값이 `cache.Version`과 같으면, Engine은 ConfigMsg 대신 `{"t":"config:same","version":v}`를 돌려준다.
+- **판 번호 비교:** PC는 config 메시지에 설정 해시(`cache.Data.ToJsonString()`의 SHA-256 앞 16자)를 붙인다. 폰이 `{"t":"hello","have":<가진 설정 해시>}` 을 보내고 이 값이 지금 해시와 같으면, Engine은 ConfigMsg 대신 `{"t":"config:same"}`를 돌려준다.
   - 와이파이 직접 연결에도 똑같이 적용된다. 해가 없고 데이터도 아낀다.
   - `have`가 없으면 지금처럼 전체 설정을 보낸다.
 - **시험:** EngineTests에 이 경우를 넣는다.
@@ -117,7 +117,7 @@
   - 다음에 앱을 열 때 그대로 BleConn으로 시작한다.
 - **인터넷 연결로 돌아가기:** 같은 시트에서 고른다.
 - **need-tap 상태:** 알림 줄(#notice)에 "블루투스로 다시 연결" 단추와 "인터넷으로 연결" 단추를 보여 준다.
-- **hello:** 가진 설정 version을 `have`로 함께 보낸다. `config:same`이 오면 가진 설정을 그대로 쓴다.
+- **hello:** 가진 설정 해시를 `have`로 함께 보낸다. `config:same`이 오면 가진 설정을 그대로 쓴다.
 - **저장:**
   - relay 모드의 "PC가 꺼져 있으면 저장 막기"는 BLE 연결이 열려 있으면 풀린다.
   - 저장은 직접 연결과 같은 `config:put`(Signer.Config 서명)으로 보낸다.
