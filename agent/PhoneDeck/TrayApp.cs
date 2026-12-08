@@ -12,6 +12,7 @@ sealed class TrayApp : ApplicationContext
     readonly Engine engine;
     readonly RelayClient relay;
     readonly LocalServer? server;
+    readonly BleServer ble;
     readonly ForegroundWatcher watcher;
     readonly SynchronizationContext ui;
     PcWindow? window;
@@ -70,6 +71,11 @@ sealed class TrayApp : ApplicationContext
         {
             tray.ShowBalloonTip(5000, "PhoneDeck", $"{settings.Port}번 포트를 쓸 수 없어요. 직접 연결은 꺼집니다.", ToolTipIcon.Warning);
         }
+
+        // 블루투스: 안드로이드 크롬이 인터넷 없이 붙는다. 못 쓰는 PC면 상태만 unsupported
+        ble = new BleServer(settings, engine, Now);
+        api.BleState = () => ble.State;
+        _ = ble.StartAsync();
 
         relay.StateChanged += UpdateTrayText;
         relay.Restart();
@@ -156,6 +162,7 @@ sealed class TrayApp : ApplicationContext
         watcher.Dispose();
         relay.Dispose();
         server?.Dispose();
+        ble.Dispose();
         tray.Visible = false;
         ExitThread();
     }

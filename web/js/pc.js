@@ -113,6 +113,14 @@ function renderConn() {
     lastPairState = p.state;
   }
 
+  // 블루투스
+  const ble = String(s.ble || "off");
+  const n = ble.startsWith("connected:") ? Number(ble.slice(10)) : 0;
+  $("#ble-state").innerHTML = n ? `<span class="dot on"></span>블루투스로 폰 ${n}대가 연결돼 있어요`
+    : ble === "advertising" ? `<span class="dot on"></span>블루투스로 붙을 수 있어요`
+    : ble === "unsupported" ? `<span class="dot"></span>이 PC는 블루투스 연결을 못 해요`
+    : `<span class="dot"></span>블루투스가 꺼져 있어요. 윈도우 설정에서 블루투스를 켜 주세요`;
+
   // 와이파이, 케이블
   const wifi = s.addresses.filter((a) => a.kind === "wifi");
   const usb = s.addresses.filter((a) => a.kind === "usb");

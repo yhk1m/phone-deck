@@ -10,6 +10,8 @@ public sealed class LocalApi(Settings settings, Action saveSettings, PairingClie
     /// PC 창의 "업데이트 확인" (트레이 앱이 채운다)
     public Action? CheckUpdate { get; set; }
     public string Version { get; set; } = "";
+    /// 블루투스 상태 (off, unsupported, advertising, connected:N). 트레이 앱이 채운다
+    public Func<string>? BleState { get; set; }
 
     readonly Func<List<LocalAddress>> addresses = addresses ?? NetAddresses.List;
     readonly Func<bool> usbGateway = usbGateway ?? NetAddresses.UsbHasGateway;
@@ -42,6 +44,7 @@ public sealed class LocalApi(Settings settings, Action saveSettings, PairingClie
                 ["kind"] = a.Kind, ["ip"] = a.Ip, ["name"] = a.Name,
                 ["qr"] = $"http://{a.Ip}:{settings.Port}/#direct={settings.PcId}.{settings.PcSecret}",
             }).ToArray()),
+            ["ble"] = BleState?.Invoke() ?? "off",
             ["warnings"] = warnings,
         }.ToJsonString();
     }
