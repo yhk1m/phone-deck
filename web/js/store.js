@@ -25,7 +25,7 @@ export function createStore(ls = globalThis.localStorage) {
     secretOf(pcId) { return s.pcs[pcId]?.secret ?? null; },
     nextSeq(pcId) { s.seq[pcId] = (s.seq[pcId] || 0) + 1; save(); return s.seq[pcId]; },
     setLastPc(pcId) { s.lastPc = pcId; save(); },
-    cacheConfig(version, data) { s.config = { version, data }; save(); },
+    cacheConfig(version, data, hash) { s.config = { version, data, hash }; save(); },
     setUi(patch) { s.ui = { ...s.ui, ...patch }; save(); },
     /** 다른 폰에서 방을 되찾는 코드 */
     recoveryCode() { return s.user ? `${s.user.userId}.${s.user.userKey}` : null; },

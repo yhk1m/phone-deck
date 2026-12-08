@@ -5,6 +5,7 @@ import * as D from "./deck.js";
 import { defaultConfig } from "./presets.js";
 import { createStore } from "./store.js";
 import { Conn } from "./conn.js";
+import { BleConn, bleSupported } from "./ble.js";
 import { icon } from "./icons.js";
 import { DeckView, esc, josa } from "./view.js";
 import { createBrowse } from "./browse.js";
@@ -16,6 +17,11 @@ const RELAY = (params.get("relay") || "https://phone-deck-relay.phone-deck-relay
 const DIRECT_HOST = params.get("host") || location.host; // 개발 때만 host로 PC 주소를 준다
 const USB = /^172\.20\.10\./.test(location.hostname);
 const store = createStore();
+// 블루투스는 https 주소(중계 앱)의 안드로이드 크롬에서만 된다. 고른 PC 하나에 직접 붙는다
+const BLE_OK = MODE === "relay" && bleSupported();
+const blePc = () => (BLE_OK && store.ui.ble?.pcId && store.secretOf(store.ui.ble.pcId) ? store.ui.ble.pcId : null);
+/** 직접 연결(와이파이, 블루투스)에서 말을 주고받는 PC */
+const directPc = () => blePc() ?? Object.keys(store.pcs)[0];
 const STANDALONE = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 let installPrompt = null; // 안드로이드 크롬이 주는 설치 창
@@ -293,7 +299,7 @@ function startDeck() {
     }
   };
   // 폰을 잠갔다 켜거나 다른 앱에 다녀오면 연결이 조용히 죽어 있을 수 있다: 확인하고 없으면 새로 붙는다
-  const recheck = () => { if (document.visibilityState === "visible" && conn) conn.check({ t: "hello" }); };
+  const recheck = () => { if (document.visibilityState === "visible" && conn) conn.check(helloMsg()); };
   addEventListener("visibilitychange", recheck);
   addEventListener("visibilitychange", keepAwake);
   keepAwake();
@@ -306,8 +312,29 @@ function startDeck() {
   if (st.showRecovery) { st.showRecovery = false; showRecoveryCode(true); }
 }
 
+function helloMsg() {
+  return MODE === "relay" && !blePc() ? { t: "hello" } : { t: "hello", have: store.config?.hash };
+}
+
 function connect() {
   conn?.stop();
+  const pcId = blePc();
+  if (pcId) {
+    conn = new BleConn({
+      auth: () => { const ts = Date.now(); return { t: "auth", pc: pcId, ts, sig: signHello(store.secretOf(pcId), pcId, ts) }; },
+      deviceId: store.ui.ble.deviceId ?? null,
+      onDevice: (id) => store.setUi({ ble: { ...store.ui.ble, deviceId: id } }),
+      onState: (s) => {
+        st.conn = s;
+        if (s === "open") conn.send(helloMsg());
+        else if (st.editing) st.editing = false;
+        render();
+      },
+      onMessage,
+    });
+    conn.start();
+    return;
+  }
   conn = new Conn({
     url: () => {
       if (MODE === "relay") {
@@ -321,7 +348,7 @@ function connect() {
     },
     onState: (s) => {
       st.conn = s;
-      if (s === "open") conn.send({ t: "hello" });
+      if (s === "open") conn.send(helloMsg());
       else if (st.editing) st.editing = false;
       render();
     },
@@ -353,9 +380,17 @@ function onMessage(m) {
       if (!c) return;
       if (D.migrate(c)) return saveConfig(c);
       st.config = c;
-      store.cacheConfig(m.version, m.data);
+      store.cacheConfig(m.version, m.data, m.hash);
       if (!D.getProfile(c, st.profileId)) { st.profileId = null; autoProfile(true); }
       if (!D.getPage(profile(), st.pageId)) { st.pageId = D.mainPages(profile())[0].id; st.stack = []; }
+      return render();
+    }
+    case "config:same": {
+      // 폰이 가진 설정이 PC와 같다: 다시 받지 않고 그대로 쓴다
+      if (!st.config && store.config?.data) {
+        const c = D.normalize(store.config.data);
+        if (c) { st.config = c; if (!D.getProfile(c, st.profileId)) { st.profileId = null; autoProfile(true); } }
+      }
       return render();
     }
     case "app": {
@@ -445,7 +480,9 @@ function render() {
 
   // 알림 줄
   let notice = "";
-  if (st.conn === "waiting") notice = `<div class="notice warn" role="status">${icon("circle-alert", 20)}<span class="grow">연결이 끊겼어요. 다시 연결하고 있어요.</span><button class="dt-btn dt-btn--weak dt-btn--xs" id="retry">지금 다시</button></div>`;
+  if (st.conn === "need-tap") notice = `<div class="notice" role="status">${icon("bluetooth", 20)}<span class="grow">블루투스로 붙을 PC를 골라 주세요</span><button class="dt-btn dt-btn--weak dt-btn--xs" id="ble-pick">고르기</button><button class="dt-btn dt-btn--ghost dt-btn--xs" id="ble-off">인터넷으로</button></div>`;
+  else if (st.conn === "denied") notice = `<div class="notice warn" role="status">${icon("circle-alert", 20)}<span class="grow">PC가 블루투스 연결을 받지 않았어요. PC 정보가 바뀌었을 수 있어요.</span><button class="dt-btn dt-btn--weak dt-btn--xs" id="ble-off">인터넷으로 연결</button></div>`;
+  else if (st.conn === "waiting") notice = `<div class="notice warn" role="status">${icon("circle-alert", 20)}<span class="grow">연결이 끊겼어요. 다시 연결하고 있어요.</span><button class="dt-btn dt-btn--weak dt-btn--xs" id="retry">지금 다시</button></div>`;
   else if (live && pc && !pc.online) notice = `<div class="notice" role="status"><span class="grow">${esc(josa(pc.name, "이/가"))} 꺼져 있어요. PC에서 PhoneDeck을 켜 주세요.</span></div>`;
   else if (live && pc && !store.secretOf(pc.pcId)) notice = `<div class="notice warn" role="status">${icon("circle-alert", 20)}<span class="grow">이 폰은 ${esc(josa(pc.name, "과/와"))} 다시 연결해야 해요. PC 창에서 폰과 연결하기를 누르고 나온 번호를 넣어 주세요.</span>${MODE === "relay" ? `<button class="dt-btn dt-btn--weak dt-btn--xs" id="relink">번호 넣기</button>` : ""}</div>`;
   else if (live && !st.pcs.length && MODE === "relay") notice = `<div class="notice" role="status"><span class="grow">연결된 PC가 없어요. 설정에서 PC를 더해 주세요.</span></div>`;
@@ -456,6 +493,8 @@ function render() {
   }
   $("#notice").innerHTML = notice;
   $("#retry")?.addEventListener("click", () => conn.wake());
+  $("#ble-pick")?.addEventListener("click", () => conn.pick?.());
+  $("#ble-off")?.addEventListener("click", () => useBle(null));
   $("#relink")?.addEventListener("click", () => addPcSheet("다시 연결"));
   $("#install")?.addEventListener("click", installSheet);
   $("#install-x")?.addEventListener("click", () => { store.setUi({ hideInstall: true }); render(); });
@@ -531,7 +570,7 @@ function sendPress(b, buttonId) {
   const timer = setTimeout(() => {
     st.pending.delete(key);
     view.flash(b.id, false, "no_answer");
-    conn.check({ t: "hello" }); // 연결이 죽었으면 다시 붙는다
+    conn.check(helloMsg()); // 연결이 죽었으면 다시 붙는다
   }, 5000);
   st.pending.set(key, { buttonId: b.id, timer });
 }
@@ -587,10 +626,11 @@ function saveConfig(c) {
   if (!c || st.conn !== "open") { toast("연결이 끊겨 저장하지 못했어요"); return false; }
   let ok;
   // 설정은 PC 파일에 저장된다: PC가 꺼져 있으면 고친 내용이 다시 켤 때 덮이므로 막는다
-  if (MODE === "relay" && !st.pcs.some((p) => p.online)) { toast("PC가 꺼져 있어 저장하지 못했어요. PC에서 PhoneDeck을 켜 주세요"); return false; }
-  if (MODE === "relay") ok = conn.send({ t: "config:put", data: c });
+  const direct = MODE !== "relay" || blePc();
+  if (!direct && !st.pcs.some((p) => p.online)) { toast("PC가 꺼져 있어 저장하지 못했어요. PC에서 PhoneDeck을 켜 주세요"); return false; }
+  if (!direct) ok = conn.send({ t: "config:put", data: c });
   else {
-    const pcId = Object.keys(store.pcs)[0];
+    const pcId = directPc();
     const dataJson = JSON.stringify(c);
     const ts = Date.now();
     ok = conn.send({ t: "config:put", dataJson, ts, sig: signConfig(store.secretOf(pcId), pcId, ts, dataJson) });
@@ -633,16 +673,33 @@ function pcStatus(p) {
   return p.online ? "켜져 있어요" : "꺼져 있어요";
 }
 
+/** 블루투스로 바꾸거나(pcId) 인터넷으로 돌아간다(null). 손가락으로 누른 안에서 불러야 기기 목록이 뜬다 */
+function useBle(pcId) {
+  store.setUi({ ble: pcId ? { pcId, deviceId: store.ui.ble?.pcId === pcId ? store.ui.ble.deviceId : null } : null });
+  st.pcs = []; // 새 연결이 PC 목록을 다시 준다
+  connect();
+  if (pcId && conn.state !== "open") conn.pick();
+  render();
+}
+
 function pcSheet() {
-  if (!st.pcs.length) return MODE === "relay" ? addPcSheet() : null;
+  // 인터넷이 안 될 때도 블루투스로 바꿀 수 있게, 이 폰이 아는 PC로 줄을 만든다
+  const known = (id) => (id && store.secretOf(id) ? id : null);
+  const bleTo = known(st.pcId) ?? known(store.lastPc) ?? Object.keys(store.pcs)[0] ?? null;
+  if (!st.pcs.length && !(BLE_OK && bleTo)) return MODE === "relay" ? addPcSheet() : null;
+  const bleRow = !BLE_OK ? "" : blePc()
+    ? `<li><button class="list-row" data-ble-off>${icon("globe")}<span class="txt"><span class="t1">인터넷으로 연결</span><span class="t2">지금은 블루투스로 붙어 있어요</span></span></button></li>`
+    : bleTo ? `<li><button class="list-row" data-ble>${icon("bluetooth")}<span class="txt"><span class="t1">블루투스로 연결</span><span class="t2">${esc(pcOf(bleTo)?.name ?? store.pcs[bleTo].name)}에 와이파이 없이 붙어요 (시험 중)</span></span></button></li>` : "";
   sheet(`${head("PC 고르기")}<div class="sheet-body"><ul class="list">${st.pcs.map((p) => `
     <li><button class="list-row" data-pc="${esc(p.pcId)}"><span class="dot${p.online ? " on" : ""}"></span>
       <span class="txt"><span class="t1">${esc(p.name)}</span><span class="t2">${pcStatus(p)}</span></span>
       ${p.pcId === st.pcId ? `<span class="check">${icon("check", 22, "고름")}</span>` : ""}</button></li>`).join("")}
-    </ul>${MODE === "relay" ? `<button class="list-row" data-add style="margin:0 calc(var(--sp-5) * -1);width:calc(100% + var(--sp-5) * 2)">${icon("plus")}<span class="txt"><span class="t1">PC 추가</span></span></button>` : ""}</div>`, {
+    ${bleRow}</ul>${MODE === "relay" ? `<button class="list-row" data-add style="margin:0 calc(var(--sp-5) * -1);width:calc(100% + var(--sp-5) * 2)">${icon("plus")}<span class="txt"><span class="t1">PC 추가</span></span></button>` : ""}</div>`, {
     onClick: (e, d) => {
       const r = e.target.closest("[data-pc]");
       if (r) { d.close(); return pickPc(r.dataset.pc); }
+      if (e.target.closest("[data-ble]")) { d.close(); return useBle(bleTo); }
+      if (e.target.closest("[data-ble-off]")) { d.close(); return useBle(null); }
       if (e.target.closest("[data-add]")) { d.close(); addPcSheet(); }
     },
   });
@@ -665,7 +722,7 @@ function addPcSheet(title = "PC 추가") {
     const err = await claim({ code });
     if (err) { msg.textContent = err; msg.hidden = false; return; }
     d.close();
-    conn.send({ t: "hello" });
+    conn.send(helloMsg());
     render();
   };
 }
