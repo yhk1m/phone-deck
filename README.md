@@ -64,3 +64,7 @@ cd web && node deploy.mjs
 - QR: [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT License)
 - 버튼, 스위치 치수: [SEED Design](https://github.com/daangn/seed-design) 값 참고 (Apache-2.0)
 - 음량 조절: [NAudio](https://github.com/naudio/NAudio) (MIT License)
+
+## 라이선스
+
+MIT License. 자세한 내용은 [LICENSE](LICENSE)에 있어요.
