@@ -200,4 +200,17 @@ public class EngineTests
         Assert.Equal("bad_sig", (string)J(r.Single())["reason"]!);
         Assert.Empty(relay);
     }
+
+    [Fact]
+    public async Task Direct_hello_with_same_hash_skips_config()
+    {
+        var (e, _, _, _, _, _, _) = Make();
+        var full = J((await e.OnDirectMessageAsync("""{"t":"hello"}"""))[1]);
+        var hash = (string)full["hash"]!;
+        Assert.Equal(16, hash.Length);
+        var again = await e.OnDirectMessageAsync(new JsonObject { ["t"] = "hello", ["have"] = hash }.ToJsonString());
+        Assert.Equal("config:same", (string)J(again[1])["t"]!);
+        var other = await e.OnDirectMessageAsync("""{"t":"hello","have":"0000000000000000"}""");
+        Assert.Equal("config", (string)J(other[1])["t"]!);
+    }
 }

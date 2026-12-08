@@ -65,9 +65,13 @@ public sealed class Engine
         return 0;
     }
 
+    /// 설정 내용의 짧은 지문: 폰이 같은 설정을 갖고 있으면 다시 보내지 않는다(블루투스는 느리다)
+    public string ConfigHash() => cache.Data == null ? "" :
+        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(cache.Data.ToJsonString())))[..16];
+
     public string ConfigMsg() => new JsonObject
     {
-        ["t"] = "config", ["version"] = cache.Version, ["data"] = cache.Data?.DeepClone(),
+        ["t"] = "config", ["version"] = cache.Version, ["hash"] = ConfigHash(), ["data"] = cache.Data?.DeepClone(),
     }.ToJsonString();
 
     string PcsMsg() => new JsonObject
@@ -136,7 +140,10 @@ public sealed class Engine
         if (m == null) return [];
         switch (Str(m["t"]))
         {
-            case "hello": return [PcsMsg(), ConfigMsg()];
+            case "hello":
+                var have = Str(m["have"]);
+                return [PcsMsg(), have != null && cache.Data != null && have == ConfigHash()
+                    ? new JsonObject { ["t"] = "config:same", ["hash"] = have }.ToJsonString() : ConfigMsg()];
             case "press": return [await HandlePressAsync(m)];
             case "browse": return await HandleBrowseAsync(m) is { } list ? [list] : [];
             case "config:put": await HandleDirectConfigAsync(m); return [];
