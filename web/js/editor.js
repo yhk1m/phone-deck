@@ -304,11 +304,26 @@ export function openEditor(o) {
 
   const stepRow = (s, i) => `<div class="step-row" data-step="${i}">
     <select data-k aria-label="${i + 1}번째 종류">${[["keys", "키"], ["text", "글자"], ["wait", "기다리기"]].map(([k, t]) => `<option value="${k}"${s.k === k ? " selected" : ""}>${t}</option>`).join("")}</select>
-    ${s.k === "keys" ? `<input data-v value="${esc(s.keys ?? "")}" placeholder="예: Ctrl+C" aria-label="${i + 1}번째 키" autocomplete="off" spellcheck="false">`
-      : s.k === "text" ? `<input data-v value="${esc(s.text ?? "")}" placeholder="넣을 글자" aria-label="${i + 1}번째 글자" autocomplete="off">`
+    ${s.k === "keys" ? stepKeyPick(s, i)
+      : s.k === "text" ? `<input data-v value="${esc(s.text ?? "")}" placeholder="넣을 글자" aria-label="${i + 1}번째 글자" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">`
       : `<input data-v type="number" inputmode="decimal" step="0.1" min="0.1" max="10" value="${(s.ms ?? 500) / 1000}" aria-label="${i + 1}번째 기다릴 초">`}
     <button type="button" class="icon-btn" data-del-step="${i}" aria-label="${i + 1}번째 지우기">${icon("trash-2", 20)}</button>
+    ${s.k === "keys" ? `<div class="chips step-mods">${MODIFIERS.map((m) => `<button type="button" class="dt-chip" data-step-mod="${m}" data-i="${i}" aria-pressed="${stepParts(s).mods.includes(m)}">${m}</button>`).join("")}</div>` : ""}
   </div>`;
+
+  // 매크로 키 줄: 같이 누를 키는 칩, 일반 키는 목록에서 고른다 (휴대폰에서 적지 않아도 되게)
+  const stepParts = (s) => {
+    const ks = parseCombo(s.keys) ?? [];
+    return { mods: ks.filter((k) => MODIFIERS.includes(k)), key: ks.find((k) => !MODIFIERS.includes(k)) ?? "" };
+  };
+  const stepKeyPick = (s, i) => {
+    const { key } = stepParts(s);
+    const opt = (k) => `<option value="${esc(k)}"${k === key ? " selected" : ""}>${esc(k)}</option>`;
+    const common = ["Enter", "Tab", "Esc", "Space", "Backspace", "Delete", "Up", "Down", "Left", "Right"];
+    return `<select data-step-key="${i}" aria-label="${i + 1}번째 키"><option value="">키 고르기</option>
+      <optgroup label="자주 쓰는 키">${common.map(opt).join("")}</optgroup>
+      <optgroup label="모든 키">${MAIN_KEYS.filter((k) => !common.includes(k)).map(opt).join("")}</optgroup></select>`;
+  };
 
   const focusField = (a) => `<details class="field"><summary class="lbl" style="cursor:pointer;min-height:var(--touch);display:flex;align-items:center">보내기 전에 창 앞으로 가져오기</summary>
     <input id="ed-focus" value="${esc(a.focus ?? "")}" placeholder="예: EXCEL.EXE" autocomplete="off" spellcheck="false" aria-label="앞으로 가져올 프로그램">
@@ -330,9 +345,9 @@ export function openEditor(o) {
       case "macro":
         d.querySelectorAll("[data-step]").forEach((row) => {
           const s = a.steps[+row.dataset.step];
-          const v = row.querySelector("[data-v]").value;
-          if (s.k === "keys") s.keys = v.trim();
-          else if (s.k === "text") s.text = v;
+          const v = row.querySelector("[data-v]")?.value ?? "";
+          if (s.k === "keys") return; // 칩과 목록을 고를 때 바로 바뀐다
+          if (s.k === "text") s.text = v;
           else s.ms = Math.round(parseFloat(v) * 1000) || 0;
         });
         break;
@@ -429,6 +444,14 @@ export function openEditor(o) {
       b.action.steps.push(k === "keys" ? { k, keys: "" } : k === "text" ? { k, text: "" } : { k, ms: 500 });
       return rerender();
     }
+    if (t.dataset.stepMod) {
+      read();
+      const s = b.action.steps[+t.dataset.i];
+      const { mods, key } = stepParts(s);
+      const m = t.dataset.stepMod;
+      s.keys = joinCombo(mods.includes(m) ? mods.filter((x) => x !== m) : [...mods, m], key);
+      return rerender();
+    }
     if (t.dataset.delStep) {
       read();
       b.action.steps.splice(+t.dataset.delStep, 1);
@@ -473,6 +496,12 @@ export function openEditor(o) {
       read();
       const ks = parseCombo(b.action.keys) ?? [];
       return setCombo(joinCombo(ks.filter((k) => MODIFIERS.includes(k)), t.value));
+    }
+    if (t.dataset.stepKey !== undefined) {
+      read();
+      const s = b.action.steps[+t.dataset.stepKey];
+      s.keys = joinCombo(stepParts(s).mods, t.value);
+      return rerender();
     }
     if (t.hasAttribute("data-k")) {
       read();

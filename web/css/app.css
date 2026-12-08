@@ -242,8 +242,10 @@ html:has(dialog[open]) { overflow: hidden; }
 }
 .icon-grid button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 
-.steps-edit { display: grid; gap: var(--sp-2); }
-.step-row { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) auto; gap: var(--sp-2); align-items: center; }
+.steps-edit { display: grid; gap: var(--sp-3); }
+.step-row { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) auto; gap: var(--sp-2); align-items: center; }
+.step-row > select[data-k] { white-space: nowrap; }
+.step-row .step-mods { grid-column: 1 / -1; }
 
 /* 목록 줄 (설정, PC 고르기) */
 .list { margin: 0 calc(var(--sp-5) * -1); padding: 0; list-style: none; }
