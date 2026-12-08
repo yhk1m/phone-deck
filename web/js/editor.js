@@ -2,6 +2,7 @@
 // 버튼 편집 시트. 폰에서는 아래에서 올라오고, 넓은 화면에서는 가운데 대화상자.
 import { icon, PICKABLE } from "./icons.js";
 import { checkButton, uid, MEDIA_OPS, HOLD_TYPES } from "./deck.js";
+import { helpSheet } from "./help.js";
 import { MODIFIERS, MAIN_KEYS, parseCombo, joinCombo, keyFromEvent, comboLabel } from "./keys.js";
 import { esc } from "./view.js";
 import { isImgIcon, svgToIcon, photoToIcon } from "./browse.js";
@@ -182,6 +183,7 @@ export function openEditor(o) {
     d.innerHTML = `
       <div class="sheet-head">
         <h2 id="ed-title">어떤 버튼을 만들까요</h2>
+        <button type="button" class="icon-btn" data-help aria-label="기능 설명">${icon("info")}</button>
         <button class="icon-btn" data-close aria-label="닫기">${icon("x")}</button>
       </div>
       <div class="sheet-body"><ul class="list type-list">${Object.entries(TYPE_NAMES).map(([k, v]) => `<li>
@@ -197,6 +199,7 @@ export function openEditor(o) {
     d.innerHTML = `
       <div class="sheet-head">
         <h2 id="ed-title">${isNew ? "새 버튼" : "버튼 고치기"}</h2>
+        <button type="button" class="icon-btn" data-help aria-label="기능 설명">${icon("info")}</button>
         <button class="icon-btn" data-close aria-label="닫기">${icon("x")}</button>
       </div>
       <form class="sheet-body" novalidate>
@@ -384,6 +387,7 @@ export function openEditor(o) {
     const t = e.target.closest("button");
     if (!t) return;
     if (t.hasAttribute("data-close")) { e.preventDefault(); return d.close(); }
+    if (t.hasAttribute("data-help")) { if (!choosing) read(); return helpSheet(choosing ? null : b.action.type); }
     if (t.dataset.choose) {
       choosing = false;
       b.action = blankAction(t.dataset.choose);

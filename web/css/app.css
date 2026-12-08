@@ -345,3 +345,13 @@ button.list-row:active { background: var(--ctl-weak); }
 .copy { margin-top: var(--sp-6); padding: var(--sp-3) 0 calc(var(--sp-3) + env(safe-area-inset-bottom)); text-align: center; font-size: 0.75rem; color: var(--text-muted); }
 .copy a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .sheet-body .copy { padding-bottom: 0; }
+
+/* 기능 설명 */
+.help-item { padding: var(--sp-3) var(--sp-4); margin: 0 calc(var(--sp-4) * -1); border-radius: var(--r-control); }
+.help-item.is-focus { background: var(--fill-subtle); }
+.help-item h4 { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-1); font-size: var(--fs-body); font-weight: var(--fw-semibold); color: var(--text-strong); }
+.help-item p { margin: 0; }
+.help-item .help-sub { margin-top: var(--sp-2); font-weight: var(--fw-semibold); }
+.help-list { margin: var(--sp-1) 0 0; padding-left: 1.25rem; color: var(--text-muted); }
+.help-list li + li { margin-top: 2px; }
+.help-item .hint { margin-top: var(--sp-2); }

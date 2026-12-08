@@ -10,6 +10,7 @@ import { icon } from "./icons.js";
 import { DeckView, esc, josa } from "./view.js";
 import { createBrowse } from "./browse.js";
 import { openEditor } from "./editor.js";
+import { helpSheet } from "./help.js";
 
 const params = new URLSearchParams(location.search);
 const MODE = params.get("mode") || (location.protocol === "https:" ? "relay" : "direct");
@@ -740,6 +741,7 @@ function settingsSheet() {
     ${c ? `<h3 class="group-title">프로필</h3><ul class="list">${c.profiles.map((p) => `<li><button class="list-row" data-profile="${p.id}">
       <span class="txt"><span class="t1">${esc(p.name)}</span><span class="t2">${p.id === c.defaultProfileId ? "기본 프로필" : p.apps.length ? esc(p.apps.join(", ")) : "연결한 프로그램 없음"}</span></span>${icon("chevron-right", 20)}</button></li>`).join("")}
       <li><button class="list-row" data-new-profile>${icon("plus")}<span class="txt"><span class="t1">프로필 추가</span></span></button></li></ul>` : ""}
+    <h3 class="group-title">도움말</h3><ul class="list"><li><button class="list-row" data-help>${icon("info")}<span class="txt"><span class="t1">기능 설명</span><span class="t2">버튼 종류마다 무엇을 하는지 봐요</span></span>${icon("chevron-right", 20)}</button></li></ul>
     <h3 class="group-title">이 폰</h3><ul class="list">
       ${"wakeLock" in navigator ? `<li><label class="list-row"><span class="txt"><span class="t1">화면 켜 두기</span><span class="t2">덱을 열어 둔 동안 화면이 꺼지지 않아 연결이 끊기지 않아요</span></span>
       <input type="checkbox" role="switch" id="awake"${awakeOn() ? " checked" : ""}></label></li>` : ""}
@@ -758,6 +760,7 @@ function settingsSheet() {
       if (t.hasAttribute("data-recovery")) { dd.close(); return showRecoveryCode(false); }
       if (t.hasAttribute("data-forget")) { dd.close(); return forgetSheet(); }
       if (t.hasAttribute("data-install")) { dd.close(); return installSheet(); }
+      if (t.hasAttribute("data-help")) return helpSheet(null);
     },
   });
   $("#awake", d)?.addEventListener("change", (e) => { store.setUi({ keepAwake: e.target.checked }); keepAwake(); });
